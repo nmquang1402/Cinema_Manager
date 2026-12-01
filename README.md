@@ -1,0 +1,115 @@
+# Lotte Cinema
+
+Website Lotte Cinema sử dụng React/Vite, Spring Boot và MySQL 8.0. Ứng dụng có đăng ký/đăng nhập bằng session cookie và BCrypt; khách hàng xem phim ở trang chủ và mở không gian tài khoản qua liên kết tên tài khoản, nhân viên và quản trị viên có trang riêng.
+
+## Chạy local
+
+Yêu cầu: Docker Desktop (hoặc Docker Engine) và Docker Compose.
+
+1. Sao chép `.env.example` thành `.env` và đổi các mật khẩu mặc định.
+2. Tại thư mục gốc, chạy `docker compose up --build`.
+3. Mở `http://localhost:8080`.
+
+Để chạy riêng giao diện, dùng `docker compose up --build frontend`; mở `http://localhost:8080` (hoặc cổng đặt trong `APP_PORT`). Để chạy cả các dịch vụ, dùng `docker compose up --build`.
+
+Để tắt ứng dụng, chạy `docker compose down`. Dữ liệu MySQL 8.0 được giữ trong volume `mysql_data_80`.
+
+MySQL được mở chỉ trên máy local tại `127.0.0.1:3307` (có thể đổi bằng `MYSQL_PORT` trong `.env`) để kết nối từ MySQL Workbench hoặc DBeaver. Dùng schema `cinema_manager`, username/password `MYSQL_USER` và `MYSQL_PASSWORD` trong `.env`. SQL Server Management Studio không kết nối trực tiếp tới MySQL.
+
+## Phát triển frontend riêng
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Vite proxy `/api` tới Spring Boot tại `http://localhost:8080` mặc định. Đặt biến `BACKEND_URL` nếu backend chạy ở địa chỉ khác.
+
+## API
+
+API dùng session cookie `JSESSIONID` và CSRF. Gọi `GET /api/auth/csrf` trước các request `POST`, `PUT`, `PATCH`, `DELETE`, giữ cookie và gửi lại token bằng header `X-XSRF-TOKEN`.
+
+### Xác thực
+
+- `POST /api/auth/register`: tạo tài khoản CUSTOMER; role không nhận từ client.
+- `POST /api/auth/login`: đăng nhập bằng email hoặc số điện thoại trong trường `email` cùng `password`.
+- `GET /api/auth/me`, `POST /api/auth/logout`, `GET /api/auth/csrf`.
+- `POST /api/auth/password-reset/request` với `{ "email": "..." }`; OTP có hiệu lực 3 phút.
+- `POST /api/auth/password-reset/confirm` với `{ "email": "...", "otp": "123456", "newPassword": "..." }`.
+
+Ở Compose phát triển local, `MAIL_ENABLED=false` và `OTP_LOG_ENABLED=true`, OTP chỉ ghi trong log backend để tiện thử (không trả về response). Không bật ghi OTP vào log trên môi trường public. Để gửi OTP qua Gmail, đặt `MAIL_ENABLED=true`, `OTP_LOG_ENABLED=false`, `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_USERNAME`, `MAIL_PASSWORD` là Google App Password và `MAIL_FROM` trong `.env`. Không dùng mật khẩu đăng nhập Gmail thông thường.
+
+### Khách hàng
+
+- Phim: `GET /api/customer/movies?query=...&status=NOW_SHOWING`, `GET /api/customer/movies/{movieId}`, `POST /api/customer/movies/{movieId}/view`, `GET /api/customer/movies/recommendations`.
+- Lịch/ghế: `GET /api/customer/showtimes?movieId=1&date=2026-12-01`, `GET /api/customer/showtimes/{showtimeId}/seats`. Thời gian tạo suất chiếu gửi theo ISO-8601 kèm offset, ví dụ `2026-12-01T19:00:00+07:00`; backend lưu UTC.
+- Đặt vé: `POST /api/customer/bookings` với `{ "showtimeId": 1, "seatIds": [1, 2] }`; `GET /api/customer/bookings`, `GET /api/customer/bookings/{id}`, `DELETE /api/customer/bookings/{id}`. Mỗi đơn giữ ghế 10 phút; tác vụ nền tự giải phóng ghế hết hạn.
+- Vé: `GET /api/customer/tickets`.
+- Thanh toán mô phỏng: `POST /api/customer/bookings/{bookingId}/payments`, sau đó `POST /api/customer/payments/{paymentId}/simulate` với `{ "success": true }` hoặc `false`. Thành công tạo vé và mã vé; đây chỉ là giao dịch demo, không thu tiền thật và không gọi dịch vụ bên thứ ba.
+- Chuyển nhượng: `POST /api/customer/tickets/{ticketId}/pass` với `{ "askingPriceVnd": 80000 }`; `GET /api/customer/ticket-passes`; người mua gọi `POST /api/customer/ticket-passes/{passId}/purchase` rồi mô phỏng thanh toán qua endpoint payment ở trên. Người bán hủy bằng `DELETE /api/customer/ticket-passes/{passId}`.
+
+### Nhân viên
+
+- Tra vé bằng mã vé, mã đặt chỗ hoặc số điện thoại: `GET /api/staff/tickets/search?query=...`.
+- Check-in một lần: `POST /api/staff/check-ins` với `{ "ticketCode": "TK-..." }`. Check-in chỉ được mở từ 30 phút trước giờ chiếu đến khi suất chiếu kết thúc.
+- Ca làm: `POST /api/staff/shifts/start` với `{ "cinemaId": 1 }`; kết thúc bằng `POST /api/staff/shifts/end`.
+
+### Quản trị viên
+
+- Tài khoản: `GET /api/admin/users`, `GET /api/admin/customers`, `PATCH /api/admin/users/{userId}/status` với `{ "locked": true }` hoặc `false`. Khóa tài khoản sẽ hủy các lượt giữ ghế chưa thanh toán.
+- Nhân viên: `GET /api/admin/staff`, `POST /api/admin/staff`, `PUT /api/admin/staff/{userId}`. Mật khẩu tạm chỉ được trả về một lần khi tạo nhân viên; phân quyền STAFF và tạo hồ sơ nhân viên được thực hiện cùng lúc.
+- Phim: `GET/POST /api/admin/movies`, `PUT/DELETE /api/admin/movies/{movieId}`. Dữ liệu genre, đạo diễn, diễn viên gửi cùng nội dung phim.
+- Ảnh/video: `POST /api/admin/media` dạng `multipart/form-data` với field `file`; trả về URL để gán vào `posterUrl` hoặc `trailerUrl`. Ảnh tối đa 10 MB, video tối đa 100 MB. Tệp được lưu trong volume `media_uploads`.
+- Rạp/phòng/ghế: `GET/POST /api/admin/cinemas`, `PUT /api/admin/cinemas/{id}`; `GET/POST /api/admin/auditoriums`, `GET/PUT /api/admin/auditoriums/{id}`, `GET /api/admin/auditoriums/{id}/seats`, `PUT /api/admin/seats/{seatId}/type`. Khi tạo phòng, gửi `cinemaId`, số hàng/cột và danh sách `vipSeats` (ví dụ `["A1", "A2"]`).
+- Suất chiếu: `GET/POST /api/admin/showtimes`, `DELETE /api/admin/showtimes/{id}` để hủy. API từ chối lịch trùng trong cùng phòng; suất đã bán vé không thể bị hủy qua thao tác này.
+- Báo cáo: `GET /api/admin/reports/revenue?from=2026-11-01&to=2026-11-30`, gồm tổng doanh thu, theo ngày và theo phim. Báo cáo chỉ tính giao dịch vé rạp thành công; giao dịch chuyển nhượng demo không được tính là doanh thu rạp.
+
+Trang đăng nhập điều hướng khách hàng về trang chủ, nhân viên tới `/staff` và quản trị viên tới `/admin`. Khách hàng có thể mở `/customer` từ liên kết tên tài khoản trên trang chủ để quản lý đặt vé, vé, chợ vé và gợi ý phim. API dưới `/api/customer/**`, `/api/staff/**` và `/api/admin/**` được bảo vệ tương ứng. Tạo nhân viên bằng API quản trị sẽ tự gán STAFF và tạo hồ sơ nhân viên; tài khoản ADMIN khởi tạo/cấp role riêng trong database. Form đăng ký công khai chỉ cấp CUSTOMER.
+Khi backend khởi động, các role chuẩn được tạo nếu chưa có; tài khoản cũ chưa được gán role sẽ được gán CUSTOMER. Các role đã gán cho tài khoản hiện hữu được giữ nguyên.
+
+Để cấp role cho tài khoản đã đăng ký, kết nối MySQL và chạy câu lệnh sau (đổi email và role code phù hợp):
+
+```sql
+INSERT IGNORE INTO user_roles (user_id, role_id)
+SELECT u.id, r.id
+FROM users u
+JOIN roles r ON r.role_code = 'ADMIN'
+WHERE u.email = 'admin@example.com';
+```
+
+Role hợp lệ là `CUSTOMER`, `STAFF` hoặc `ADMIN`. Không thêm lựa chọn role vào biểu mẫu đăng ký công khai.
+
+Giao diện đã nối với các API nghiệp vụ:
+
+- Khách chưa đăng nhập vẫn xem/tìm phim, xem trang chi tiết phim, trailer, lịch chiếu và sơ đồ ghế. Trang chủ có bộ lọc trạng thái phim; sau đăng nhập khách hàng trở về trang chủ, còn liên kết tên tài khoản mở trang riêng để quản lý vé, chợ vé và gợi ý phim.
+- Nhân viên tra cứu vé, check-in và bắt đầu/kết thúc ca làm. Khi bắt đầu ca, nhập mã rạp được quản trị viên phân công.
+- Quản trị viên thêm/sửa/xóa phim, tạo rạp/phòng/sơ đồ ghế/suất chiếu, xem và khóa/mở khóa tài khoản, tạo nhân viên và xem báo cáo doanh thu.
+
+Trang chủ đọc danh mục phim từ database; vì vậy khi database chưa có phim, trang sẽ hiển thị trạng thái rỗng thay vì dữ liệu giả. Quản trị viên cần tạo phim, rạp, phòng và suất chiếu trước khi khách có thể đặt vé. Phòng mới mặc định có sơ đồ 5 hàng × 6 ghế (30 ghế); có thể chỉnh kích thước khi tạo. Form phim hiện nhận URL poster/trailer; API upload tệp riêng chưa có giao diện trong bản này.
+
+## GitHub và triển khai server
+
+Đẩy mã nguồn lên GitHub và dùng nhánh `main`; workflow `.github/workflows/deploy.yml` chạy test/build, đẩy hai image lên GitHub Container Registry (GHCR) rồi cập nhật server qua SSH.
+
+Trên Linux server, cài Docker Engine + Compose plugin, tạo thư mục deploy và file `.env` trong đó với `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` và `APP_PORT`. Dùng mật khẩu mạnh; chỉ mở cổng HTTP/HTTPS cần thiết và cấu hình HTTPS bằng reverse proxy/TLS khi public Internet.
+
+Thêm các GitHub Actions secrets sau:
+
+- `SERVER_HOST`: hostname/IP của server.
+- `SERVER_USER`: tài khoản SSH có quyền chạy Docker.
+- `SERVER_SSH_KEY`: private key SSH dành riêng cho deploy.
+- `SERVER_DEPLOY_PATH`: đường dẫn thư mục deploy trên server (ví dụ `/opt/cinema-manager`).
+
+Đảm bảo package GHCR được phép tải bởi server (package public hoặc cấu hình đăng nhập registry phù hợp). Workflow đưa `docker-compose.prod.yml` lên server; `.env` phải được tạo thủ công trên server và không commit lên Git. Hãy dùng runner GitHub-hosted và key được giới hạn quyền phù hợp. Workflow deploy hiện dùng cổng HTTP mặc định 80; đặt `APP_PORT` nếu server dùng cổng khác.
+
+## Cấu hình database
+
+Backend lấy kết nối từ `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`; Hibernate cập nhật các bảng JPA và `schema.sql` tạo các bảng nghiệp vụ còn thiếu theo cách idempotent khi ứng dụng khởi động. Không cần reset volume hay xóa database để cập nhật. Cấu hình test dùng H2 riêng; chạy kiểm tra bằng `cd backend/cinema_management; .\mvnw.cmd test`.
+
+Compose dùng image `mysql:8.0` và volume `mysql_data_80`. Khi MySQL khởi tạo một volume trống lần đầu, Compose nạp `data/cinema_manager_schema.sql` trước rồi nạp `data/cinema_manager_sample_data.sql`. MySQL chỉ chạy các script trong `/docker-entrypoint-initdb.d` khi thư mục dữ liệu còn trống; với volume đã tồn tại, việc khởi động lại không chạy lại các script này và không ghi đè dữ liệu. Backend vẫn cập nhật schema nghiệp vụ còn thiếu khi khởi động.
+
+MySQL không hỗ trợ mở trực tiếp volume đã khởi tạo bằng 8.4 trên 8.0. Khi chuyển phiên bản, cần dump bằng MySQL 8.4 rồi import vào volume 8.0 mới; giữ volume cũ cho tới khi xác minh dữ liệu và ứng dụng hoạt động bình thường.
+
+Admin: admin.test@lumiere.local     AdminTest123!
+Staff: staff.test@lumiere.local     StaffTest123!

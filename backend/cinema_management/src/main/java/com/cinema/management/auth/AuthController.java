@@ -1,0 +1,95 @@
+package com.cinema.management.auth;
+
+import java.util.Map;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.cinema.management.auth.AuthDtos.LoginRequest;
+import com.cinema.management.auth.AuthDtos.RegisterRequest;
+import com.cinema.management.auth.AuthDtos.UserResponse;
+import com.cinema.management.user.AppUser;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+	private final AuthService authService;
+	private final AuthenticationManager authenticationManager;
+	private final SecurityContextRepository securityContextRepository;
+	private final SecurityContextLogoutHandler logoutHandler = new SecurityContextLogoutHandler();
+
+	public AuthController(
+			AuthService authService,
+			AuthenticationManager authenticationManager,
+			SecurityContextRepository securityContextRepository) {
+		this.authService = authService;
+		this.authenticationManager = authenticationManager;
+		this.securityContextRepository = securityContextRepository;
+	}
+
+	@GetMapping("/csrf")
+	public Map<String, String> csrf(CsrfToken csrfToken) {
+		return Map.of("token", csrfToken.getToken());
+	}
+
+	@PostMapping("/register")
+	public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
+		return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
+	}
+
+	@PostMapping("/login")
+	public ResponseEntity<?> login(
+			@Valid @RequestBody LoginRequest request,
+			HttpServletRequest httpRequest,
+			HttpServletResponse httpResponse) {
+		try {
+			Authentication authentication = authenticationManager.authenticate(
+					new UsernamePasswordAuthenticationToken(
+							AuthService.normalizeLoginIdentifier(request.email()), request.password()));
+			SecurityContext context = SecurityContextHolder.createEmptyContext();
+			context.setAuthentication(authentication);
+			SecurityContextHolder.setContext(context);
+			httpRequest.getSession(true);
+			httpRequest.changeSessionId();
+			securityContextRepository.saveContext(context, httpRequest, httpResponse);
+			AppUser user = (AppUser) authentication.getPrincipal();
+			return ResponseEntity.ok(authService.toResponse(user));
+		} catch (AuthenticationException exception) {
+			return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+					.body(Map.of("message", "Email, mật khẩu không chính xác hoặc tài khoản đã bị khóa"));
+		}
+	}
+
+	@GetMapping("/me")
+	public UserResponse me(Authentication authentication) {
+		return authService.toResponse((AppUser) authentication.getPrincipal());
+	}
+
+	@PostMapping("/logout")
+	public ResponseEntity<Void> logout(
+			Authentication authentication,
+			HttpServletRequest request,
+			HttpServletResponse response) {
+		logoutHandler.logout(request, response, authentication);
+		return ResponseEntity.noContent().build();
+	}
+}

@@ -1,0 +1,143 @@
+package com.cinema.management.booking;
+
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.cinema.management.common.CinemaDtos.BookingRequest;
+import com.cinema.management.common.CinemaDtos.CheckInRequest;
+import com.cinema.management.common.CinemaDtos.ShiftRequest;
+import com.cinema.management.common.CinemaDtos.SimulatePaymentRequest;
+import com.cinema.management.common.CinemaDtos.TicketPassRequest;
+import com.cinema.management.user.AppUser;
+
+import jakarta.validation.Valid;
+
+@RestController
+public class BookingController {
+
+	private final BookingService bookingService;
+
+	public BookingController(BookingService bookingService) {
+		this.bookingService = bookingService;
+	}
+
+	@PostMapping("/api/customer/bookings")
+	public ResponseEntity<Map<String, Object>> createBooking(
+			@AuthenticationPrincipal AppUser user,
+			@Valid @RequestBody BookingRequest request) {
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(bookingService.createBooking(user.getId(), request));
+	}
+
+	@GetMapping("/api/customer/bookings")
+	public List<Map<String, Object>> bookings(@AuthenticationPrincipal AppUser user) {
+		return bookingService.bookings(user.getId());
+	}
+
+	@GetMapping("/api/customer/tickets")
+	public List<Map<String, Object>> tickets(@AuthenticationPrincipal AppUser user) {
+		return bookingService.tickets(user.getId());
+	}
+
+	@GetMapping("/api/customer/bookings/{bookingId}")
+	public Map<String, Object> booking(
+			@AuthenticationPrincipal AppUser user,
+			@PathVariable long bookingId) {
+		return bookingService.booking(user.getId(), bookingId);
+	}
+
+	@DeleteMapping("/api/customer/bookings/{bookingId}")
+	public ResponseEntity<Void> cancelBooking(
+			@AuthenticationPrincipal AppUser user,
+			@PathVariable long bookingId) {
+		bookingService.cancelBooking(user.getId(), bookingId);
+		return ResponseEntity.noContent().build();
+	}
+
+	@PostMapping("/api/customer/bookings/{bookingId}/payments")
+	public ResponseEntity<Map<String, Object>> createPayment(
+			@AuthenticationPrincipal AppUser user,
+			@PathVariable long bookingId) {
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(bookingService.createBookingPayment(user.getId(), bookingId));
+	}
+
+	@PostMapping("/api/customer/payments/{paymentId}/simulate")
+	public Map<String, Object> simulatePayment(
+			@AuthenticationPrincipal AppUser user,
+			@PathVariable long paymentId,
+			@Valid @RequestBody SimulatePaymentRequest request) {
+		return bookingService.simulatePayment(user.getId(), paymentId, request.success());
+	}
+
+	@PostMapping("/api/customer/tickets/{ticketId}/pass")
+	public ResponseEntity<Map<String, Object>> listTicketForPass(
+			@AuthenticationPrincipal AppUser user,
+			@PathVariable long ticketId,
+			@Valid @RequestBody TicketPassRequest request) {
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(bookingService.listTicketForPass(user.getId(), ticketId, request));
+	}
+
+	@GetMapping("/api/customer/ticket-passes")
+	public List<Map<String, Object>> ticketPasses() {
+		return bookingService.ticketPasses();
+	}
+
+	@PostMapping("/api/customer/ticket-passes/{passId}/purchase")
+	public ResponseEntity<Map<String, Object>> purchasePass(
+			@AuthenticationPrincipal AppUser user,
+			@PathVariable long passId) {
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(bookingService.purchasePass(user.getId(), passId));
+	}
+
+	@DeleteMapping("/api/customer/ticket-passes/{passId}")
+	public ResponseEntity<Void> cancelPass(
+			@AuthenticationPrincipal AppUser user,
+			@PathVariable long passId) {
+		bookingService.cancelPass(user.getId(), passId);
+		return ResponseEntity.noContent().build();
+	}
+
+	@GetMapping("/api/staff/tickets/search")
+	public List<Map<String, Object>> searchTickets(@RequestParam String query) {
+		return bookingService.searchTickets(query);
+	}
+
+	@PostMapping("/api/staff/check-ins")
+	public Map<String, Object> checkIn(
+			@AuthenticationPrincipal AppUser user,
+			@Valid @RequestBody CheckInRequest request) {
+		return bookingService.checkIn(user.getId(), request.ticketCode());
+	}
+
+	@GetMapping("/api/staff/cinemas")
+	public List<Map<String, Object>> activeCinemas() {
+		return bookingService.activeCinemas();
+	}
+
+	@PostMapping("/api/staff/shifts/start")
+	public Map<String, Object> startShift(
+			@AuthenticationPrincipal AppUser user,
+			@Valid @RequestBody ShiftRequest request) {
+		return bookingService.startShift(user.getId(), request.cinemaId());
+	}
+
+	@PostMapping("/api/staff/shifts/end")
+	public Map<String, Object> endShift(@AuthenticationPrincipal AppUser user) {
+		return bookingService.endShift(user.getId());
+	}
+}

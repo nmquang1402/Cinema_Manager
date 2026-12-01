@@ -1,0 +1,678 @@
+import { useEffect, useState } from 'react'
+import AdminWorkspace from './AdminWorkspace.jsx'
+import CustomerWorkspace from './CustomerWorkspace.jsx'
+import StaffWorkspace from './StaffWorkspace.jsx'
+import { apiRequest, errorMessage, formatDateTime, formatMoney } from './api.js'
+
+const roleLabels = {
+  CUSTOMER: 'Khách hàng',
+  STAFF: 'Nhân viên',
+  ADMIN: 'Quản trị viên',
+}
+
+const roleHomes = {
+  CUSTOMER: '/',
+  STAFF: '/staff',
+  ADMIN: '/admin',
+}
+
+function homeForUser(user) {
+  if (user?.roles?.includes('ADMIN')) return roleHomes.ADMIN
+  if (user?.roles?.includes('STAFF')) return roleHomes.STAFF
+  if (user?.roles?.includes('CUSTOMER')) return roleHomes.CUSTOMER
+  return '/'
+}
+
+function Header({ user, onLogout }) {
+  const accountHref = user?.roles?.includes('CUSTOMER') ? '/customer' : homeForUser(user)
+  return (
+    <header className="site-header">
+      <a className="brand" href="/" aria-label="Lotte Cinema - Trang chủ">
+        <span className="brand-mark" aria-hidden="true">L</span>
+        <span>Lotte <small>CINEMA</small></span>
+      </a>
+      <nav aria-label="Điều hướng chính">
+        <a href="/#phim">Phim</a>
+        <a href="/#ve-chung-toi">Về chúng tôi</a>
+      </nav>
+      <div className="header-account">
+        {user ? (
+          <>
+            <a className="account-link" href={accountHref}>{user.fullName}</a>
+            <button className="text-button" type="button" onClick={onLogout}>Đăng xuất</button>
+          </>
+        ) : (
+          <>
+            <a className="account-link" href="/login">Đăng nhập</a>
+            <a className="register-link" href="/register">Đăng ký</a>
+          </>
+        )}
+      </div>
+    </header>
+  )
+}
+
+function SiteFooter() {
+  return (
+    <footer className="site-footer" id="ve-chung-toi">
+      <a className="brand footer-brand" href="/">
+        <span className="brand-mark" aria-hidden="true">L</span>
+        <span>Lotte <small>CINEMA</small></span>
+      </a>
+      <div className="contact-details">
+        <span>175 Tây Sơn, Kim Liên, TP. Hà Nội</span>
+        <a href="mailto:hello@lottecinema.vn">hello@lottecinema.vn</a>
+        <a href="tel:19001234">1900 1234</a>
+      </div>
+      <span className="copyright">© 2026 Lotte Cinema</span>
+    </footer>
+  )
+}
+
+function HomePage({ user, onLogout }) {
+  const [movies, setMovies] = useState([])
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const targetId = window.location.hash.slice(1)
+    if (!targetId) return
+    window.requestAnimationFrame(() => {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth' })
+    })
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const params = new URLSearchParams()
+    if (query.trim()) params.set('query', query.trim())
+    if (status) params.set('status', status)
+    const suffix = params.toString() ? `?${params}` : ''
+    setLoading(true)
+    setError('')
+    apiRequest(`/api/customer/movies${suffix}`, { signal: controller.signal })
+      .then(setMovies)
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') setError(errorMessage(requestError))
+      })
+      .finally(() => setLoading(false))
+    return () => controller.abort()
+  }, [query, status])
+
+  return (
+    <>
+      <Header user={user} onLogout={onLogout} />
+      <main>
+        <section className="movies-section" id="phim">
+          <div className="section-heading">
+            <div><p className="eyebrow">LỊCH CHIẾU</p><h2>Phim tại Lotte</h2></div>
+            <p>Chọn phim để xem suất chiếu và đặt ghế.</p>
+          </div>
+          <div className="catalog-controls">
+            <label className="field">Tìm phim<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nhập tên phim" /></label>
+            <fieldset className="status-filter">
+              <legend>Trạng thái</legend>
+              {[
+                ['', 'Tất cả'],
+                ['NOW_SHOWING', 'Đang chiếu'],
+                ['COMING_SOON', 'Sắp chiếu'],
+              ].map(([value, label]) => (
+                <button
+                  aria-pressed={status === value}
+                  className={status === value ? 'active' : ''}
+                  key={value || 'all'}
+                  onClick={() => setStatus(value)}
+                  type="button"
+                >
+                  {label}
+                </button>
+              ))}
+            </fieldset>
+          </div>
+          {error && <p className="form-message error-message" role="alert">{error}</p>}
+          {loading && <p className="empty-state">Đang tải phim…</p>}
+          {!loading && movies.length === 0 && <p className="empty-state">Chưa có phim phù hợp.</p>}
+          <div className="movie-grid">
+            {movies.map((movie) => (
+              <article className="movie-card" key={movie.id}>
+                {movie.poster_url
+                  ? <img className="movie-poster" src={movie.poster_url} alt={`Áp phích phim ${movie.title}`} loading="lazy" />
+                  : <div className="movie-poster poster-placeholder" aria-hidden="true">Lotte</div>}
+                <div className="movie-copy">
+                  <span className={`movie-status${movie.status === 'COMING_SOON' ? ' upcoming' : ''}`}>
+                    {movie.status === 'NOW_SHOWING' ? 'Đang chiếu' : movie.status === 'COMING_SOON' ? 'Sắp chiếu' : movie.status}
+                  </span>
+                  <h3>{movie.title}</h3>
+                  <p>{movie.genres || 'Chưa phân loại'} · {movie.duration_minutes} phút</p>
+                  <div className="movie-actions">
+                    <a className="secondary-button button-link" href={`/movies/${movie.id}`}>Xem chi tiết</a>
+                    <a className="submit-button compact button-link" href={`/movies/${movie.id}#lich-chieu`}>Mua vé</a>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      </main>
+      <SiteFooter />
+    </>
+  )
+}
+
+function getTrailerDisplay(trailerUrl) {
+  if (!trailerUrl) return null
+  try {
+    const url = new URL(trailerUrl)
+    if (!['http:', 'https:'].includes(url.protocol)) return null
+    const host = url.hostname.toLowerCase().replace(/^www\./, '')
+    let videoId
+
+    if (host === 'youtu.be') {
+      videoId = url.pathname.split('/').filter(Boolean)[0]
+    } else if (['youtube.com', 'm.youtube.com', 'youtube-nocookie.com'].includes(host)) {
+      videoId = url.searchParams.get('v') || url.pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)/)?.[1]
+    }
+    if (videoId) {
+      return { type: 'embed', source: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}` }
+    }
+
+    if (['vimeo.com', 'player.vimeo.com'].includes(host)) {
+      const vimeoId = url.pathname.split('/').filter(Boolean).pop()
+      if (/^\d+$/.test(vimeoId || '')) {
+        return { type: 'embed', source: `https://player.vimeo.com/video/${vimeoId}` }
+      }
+    }
+
+    if (/\.(mp4|webm|ogg)$/i.test(url.pathname)) {
+      return { type: 'video', source: url.href }
+    }
+    return { type: 'link', source: url.href }
+  } catch {
+    return null
+  }
+}
+
+function MovieDetailPage({ movieId, user, onLogout }) {
+  const [movie, setMovie] = useState(null)
+  const [showtimes, setShowtimes] = useState([])
+  const [date, setDate] = useState('')
+  const [showtimeId, setShowtimeId] = useState('')
+  const [seats, setSeats] = useState([])
+  const [selectedSeatIds, setSelectedSeatIds] = useState([])
+  const [activeBooking, setActiveBooking] = useState(null)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const isCustomer = user?.roles?.includes('CUSTOMER')
+  const selectedShowtime = showtimes.find((showtime) => String(showtime.id) === String(showtimeId))
+  const selectedSeats = seats.filter((seat) => selectedSeatIds.includes(Number(seat.seat_id)))
+  const totalPrice = selectedSeats.reduce((total, seat) => total + Number(seat.price_vnd || 0), 0)
+  const trailer = getTrailerDisplay(movie?.trailer_url)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setError('')
+    apiRequest('/api/customer/movies', { signal: controller.signal })
+      .then((items) => {
+        const foundMovie = items.find((item) => String(item.id) === String(movieId))
+        if (!foundMovie) setError('Không tìm thấy phim hoặc phim không còn được hiển thị.')
+        setMovie(foundMovie || null)
+      })
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') setError(errorMessage(requestError))
+      })
+      .finally(() => setLoading(false))
+    return () => controller.abort()
+  }, [movieId])
+
+  useEffect(() => {
+    if (!movieId) return
+    const params = new URLSearchParams({ movieId })
+    if (date) params.set('date', date)
+    apiRequest(`/api/customer/showtimes?${params}`)
+      .then((items) => {
+        setShowtimes(items)
+        setShowtimeId('')
+        setSeats([])
+        setSelectedSeatIds([])
+      })
+      .catch((requestError) => setError(errorMessage(requestError)))
+  }, [movieId, date])
+
+  useEffect(() => {
+    if (!showtimeId) {
+      setSeats([])
+      setSelectedSeatIds([])
+      return
+    }
+    apiRequest(`/api/customer/showtimes/${showtimeId}/seats`)
+      .then((items) => {
+        setSeats(items)
+        setSelectedSeatIds([])
+      })
+      .catch((requestError) => setError(errorMessage(requestError)))
+  }, [showtimeId])
+
+  useEffect(() => {
+    if (movie && window.location.hash === '#lich-chieu') {
+      document.getElementById('lich-chieu')?.scrollIntoView({ behavior: 'smooth' })
+    }
+  }, [movie])
+
+  function toggleSeat(seat) {
+    if (seat.status !== 'AVAILABLE') return
+    if (!isCustomer) {
+      if (!user) window.location.assign('/login')
+      else setError('Chỉ tài khoản khách hàng mới có thể đặt vé.')
+      return
+    }
+    const seatId = Number(seat.seat_id)
+    if (selectedSeatIds.includes(seatId)) {
+      setSelectedSeatIds((current) => current.filter((id) => id !== seatId))
+      setError('')
+      return
+    }
+    if (selectedSeatIds.length >= 10) {
+      setError('Mỗi đơn chỉ được chọn tối đa 10 ghế.')
+      return
+    }
+    setSelectedSeatIds((current) => [...current, seatId])
+    setError('')
+  }
+
+  async function createBooking() {
+    if (!selectedSeatIds.length || !isCustomer) return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const booking = await apiRequest('/api/customer/bookings', {
+        method: 'POST',
+        body: JSON.stringify({ showtimeId: Number(showtimeId), seatIds: selectedSeatIds }),
+      })
+      setActiveBooking(booking)
+      setSelectedSeatIds([])
+      setMessage(`Đã giữ ghế. Mã đơn ${booking.booking_code}; thanh toán trong 10 phút.`)
+      setSeats(await apiRequest(`/api/customer/showtimes/${showtimeId}/seats`))
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function payBooking() {
+    if (!activeBooking || !isCustomer) return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const payment = await apiRequest(`/api/customer/bookings/${activeBooking.id}/payments`, { method: 'POST' })
+      await apiRequest(`/api/customer/payments/${payment.id}/simulate`, {
+        method: 'POST',
+        body: JSON.stringify({ success: true }),
+      })
+      setSeats(await apiRequest(`/api/customer/showtimes/${showtimeId}/seats`))
+      setMessage(`Thanh toán mô phỏng thành công. Mã đơn ${activeBooking.booking_code}; vé đã được phát hành.`)
+      setActiveBooking(null)
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <Header user={user} onLogout={onLogout} />
+      <main className="movie-detail-page">
+        <a className="back-home" href="/#phim">← Trở về danh sách phim</a>
+        {loading && <p className="empty-state">Đang tải thông tin phim…</p>}
+        {error && <p className="form-message error-message" role="alert">{error}</p>}
+        {!loading && movie && (
+          <>
+            <section className="movie-detail-hero">
+              <div className="movie-details">
+                {movie.poster_url
+                  ? <img src={movie.poster_url} alt={`Áp phích phim ${movie.title}`} />
+                  : <div className="movie-detail-placeholder">Lotte</div>}
+                <div className="movie-detail-copy">
+                  <p className="eyebrow">CHI TIẾT PHIM</p>
+                  <span className={`movie-status${movie.status === 'COMING_SOON' ? ' upcoming' : ''}`}>
+                    {movie.status === 'NOW_SHOWING' ? 'Đang chiếu' : movie.status === 'COMING_SOON' ? 'Sắp chiếu' : movie.status}
+                  </span>
+                  <h1>{movie.title}</h1>
+                  <p>{movie.genres || 'Chưa phân loại'} · {movie.duration_minutes} phút</p>
+                  {movie.release_date && <p>Ngày phát hành: {String(movie.release_date).slice(0, 10)}</p>}
+                  {movie.directors && <p>Đạo diễn: {movie.directors}</p>}
+                  {movie.actors && <p>Diễn viên: {movie.actors}</p>}
+                  <p className="movie-synopsis">{movie.synopsis || 'Thông tin phim đang được cập nhật.'}</p>
+                </div>
+              </div>
+              <section className="trailer-section" aria-label="Trailer phim">
+                <h2>Trailer</h2>
+                {trailer?.type === 'embed' && (
+                  <div className="trailer-frame">
+                    <iframe
+                      src={trailer.source}
+                      title={`Trailer phim ${movie.title}`}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      allowFullScreen
+                      loading="lazy"
+                      referrerPolicy="strict-origin-when-cross-origin"
+                    />
+                  </div>
+                )}
+                {trailer?.type === 'video' && <video className="trailer-video" controls preload="metadata" src={trailer.source}>Trình duyệt không hỗ trợ phát video.</video>}
+                {trailer?.type === 'link' && <a className="secondary-button button-link trailer-link" href={trailer.source} target="_blank" rel="noreferrer">Mở trailer trong tab mới</a>}
+                {!trailer && <p className="empty-state">Phim chưa có trailer.</p>}
+              </section>
+            </section>
+
+            <section className="showtime-section" id="lich-chieu">
+              <div className="showtime-heading">
+                <div><p className="eyebrow">CHỌN SUẤT CHIẾU</p><h2>Lịch chiếu & sơ đồ ghế</h2></div>
+                <label className="field">
+                  Lọc theo ngày
+                  <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+                </label>
+                {date && <button className="link-button" type="button" onClick={() => setDate('')}>Xem tất cả ngày</button>}
+              </div>
+              {error && <p className="form-message error-message" role="alert">{error}</p>}
+              {message && <p className="form-message success-message" role="status">{message}</p>}
+              <div className="public-showtime-list">
+                {showtimes.map((showtime) => (
+                  <button
+                    className={`showtime-option${String(showtime.id) === String(showtimeId) ? ' selected' : ''}`}
+                    key={showtime.id}
+                    type="button"
+                    disabled={Boolean(activeBooking)}
+                    onClick={() => setShowtimeId(String(showtime.id))}
+                  >
+                    <strong>{formatDateTime(showtime.starts_at)}</strong>
+                    <span>{showtime.cinema_name} · {showtime.auditorium_name}</span>
+                    <small>Thường {formatMoney(showtime.regular_price_vnd)} · VIP {formatMoney(showtime.vip_price_vnd)}</small>
+                  </button>
+                ))}
+                {showtimes.length === 0 && <p className="empty-state">Chưa có suất chiếu phù hợp. Hãy chọn ngày khác hoặc quay lại sau.</p>}
+              </div>
+              {activeBooking && (
+                <div className="payment-box active-booking-banner">
+                  <div><strong>Đơn {activeBooking.booking_code} đang giữ ghế</strong><p>Hoàn tất thanh toán trong 10 phút.</p></div>
+                  <button className="submit-button compact" type="button" disabled={busy} onClick={payBooking}>{busy ? 'Đang thanh toán…' : 'Thanh toán mô phỏng'}</button>
+                </div>
+              )}
+              {selectedShowtime && (
+                <div className="public-seat-panel">
+                  <div className="seat-heading">
+                    <div><p className="eyebrow">SƠ ĐỒ GHẾ</p><h3>{selectedShowtime.cinema_name} · {selectedShowtime.auditorium_name}</h3></div>
+                    <span>{seats.length} ghế</span>
+                  </div>
+                  <p className="screen-label">MÀN HÌNH</p>
+                  <div className="public-seat-grid">
+                    {seats.map((seat) => {
+                      const selected = selectedSeatIds.includes(Number(seat.seat_id))
+                      return (
+                        <button
+                          className={`public-seat ${seat.status.toLowerCase()} ${seat.seat_type.toLowerCase()}${selected ? ' selected' : ''}`}
+                          key={seat.seat_id}
+                          type="button"
+                          disabled={seat.status !== 'AVAILABLE'}
+                          aria-label={`Ghế ${seat.seat_code}, ${seat.status === 'AVAILABLE' ? 'còn trống' : 'đã có người chọn'}`}
+                          title={`${seat.seat_code} · ${formatMoney(seat.price_vnd)}`}
+                          onClick={() => toggleSeat(seat)}
+                        >
+                          <span>{seat.seat_code}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <div className="seat-legend">
+                    <span><i className="seat-dot available" /> Trống</span>
+                    <span><i className="seat-dot vip" /> VIP</span>
+                    <span><i className="seat-dot booked" /> Đã đặt</span>
+                    <span><i className="seat-dot selected" /> Đang chọn</span>
+                  </div>
+                  {!user && <p className="login-required">Bạn có thể xem sơ đồ ghế. Đăng nhập để chọn ghế và thanh toán.</p>}
+                  {isCustomer && selectedSeats.length > 0 && (
+                    <div className="selection-summary">
+                      <p>Ghế đã chọn: <strong>{selectedSeats.map((seat) => seat.seat_code).join(', ')}</strong></p>
+                      <p>Tổng tiền: <strong>{formatMoney(totalPrice)}</strong></p>
+                      {!activeBooking
+                        ? <button className="submit-button" type="button" disabled={busy} onClick={createBooking}>{busy ? 'Đang xử lý…' : 'Giữ ghế & tạo đơn'}</button>
+                        : <p className="helper-text">Hãy hoàn tất đơn đang giữ trước khi chọn vé khác.</p>}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+      <SiteFooter />
+    </>
+  )
+}
+
+function AuthPage({ mode }) {
+  const isRegister = mode === 'register'
+  const isReset = mode === 'reset-password'
+  const [values, setValues] = useState({
+    fullName: '',
+    email: '',
+    phone: '',
+    password: '',
+    confirmPassword: '',
+    otp: '',
+    newPassword: '',
+  })
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  function update(event) {
+    setValues((current) => ({ ...current, [event.target.name]: event.target.value }))
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    setError('')
+    setSuccess('')
+    if (isRegister && values.password !== values.confirmPassword) {
+      setError('Mật khẩu xác nhận không khớp.')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      if (isReset) {
+        const path = values.otp ? '/api/auth/password-reset/confirm' : '/api/auth/password-reset/request'
+        const body = values.otp
+          ? { email: values.email, otp: values.otp, newPassword: values.newPassword }
+          : { email: values.email }
+        const result = await apiRequest(path, { method: 'POST', body: JSON.stringify(body) })
+        setSuccess(result.message || 'Yêu cầu đã được xử lý.')
+        if (values.otp) setValues({ ...values, otp: '', newPassword: '' })
+      } else if (isRegister) {
+        await apiRequest('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            fullName: values.fullName,
+            email: values.email,
+            phone: values.phone || null,
+            password: values.password,
+          }),
+        })
+        setSuccess('Tạo tài khoản thành công. Bạn có thể đăng nhập ngay.')
+        setValues({ ...values, fullName: '', email: '', phone: '', password: '', confirmPassword: '' })
+      } else {
+        const user = await apiRequest('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email: values.email, password: values.password }),
+        })
+        window.location.assign(homeForUser(user))
+      }
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <main className="auth-page">
+      <a className="brand auth-brand" href="/">
+        <span className="brand-mark" aria-hidden="true">L</span>
+        <span>Lotte <small>CINEMA</small></span>
+      </a>
+      <section className="auth-card">
+        <p className="eyebrow">{isRegister ? 'THÀNH VIÊN Lotte' : isReset ? 'KHÔI PHỤC TÀI KHOẢN' : 'CHÀO MỪNG TRỞ LẠI'}</p>
+        <h1>{isRegister ? 'Tạo tài khoản' : isReset ? 'Đặt lại mật khẩu' : 'Đăng nhập'}</h1>
+        <p className="auth-intro">
+          {isRegister ? 'Đăng ký tài khoản khách hàng để khám phá lịch chiếu.'
+            : isReset ? 'Nhập email để yêu cầu OTP, sau đó nhập mã OTP và mật khẩu mới.'
+              : 'Đăng nhập để đặt vé và quản lý tài khoản Lotte.'}
+        </p>
+        <form className="auth-form" onSubmit={submit}>
+          {isRegister && (
+            <label>Họ và tên<input name="fullName" autoComplete="name" value={values.fullName} onChange={update} required maxLength={100} /></label>
+          )}
+          <label>
+            {isRegister || isReset ? 'Email' : 'Email hoặc số điện thoại'}
+            <input name="email" type={isRegister || isReset ? 'email' : 'text'} autoComplete={isRegister || isReset ? 'email' : 'username'} value={values.email} onChange={update} required maxLength={190} />
+          </label>
+          {isRegister && <label>Số điện thoại <span className="optional-label">(không bắt buộc)</span><input name="phone" type="tel" autoComplete="tel" value={values.phone} onChange={update} maxLength={20} /></label>}
+          {isReset ? (
+            <>
+              <label>Mã OTP<input name="otp" inputMode="numeric" autoComplete="one-time-code" value={values.otp} onChange={update} /></label>
+              {values.otp && <label>Mật khẩu mới<input name="newPassword" type="password" autoComplete="new-password" value={values.newPassword} onChange={update} minLength={8} required /></label>}
+            </>
+          ) : (
+            <>
+              <label>Mật khẩu<input name="password" type="password" autoComplete={isRegister ? 'new-password' : 'current-password'} value={values.password} onChange={update} required minLength={isRegister ? 8 : undefined} maxLength={72} /></label>
+              {isRegister && <label>Xác nhận mật khẩu<input name="confirmPassword" type="password" autoComplete="new-password" value={values.confirmPassword} onChange={update} required minLength={8} maxLength={72} /></label>}
+            </>
+          )}
+          {error && <p className="form-message error-message" role="alert">{error}</p>}
+          {success && <p className="form-message success-message" role="status">{success}</p>}
+          <button className="submit-button" type="submit" disabled={submitting}>
+            {submitting ? 'Đang xử lý…' : isRegister ? 'Tạo tài khoản' : isReset ? values.otp ? 'Xác nhận OTP' : 'Gửi yêu cầu OTP' : 'Đăng nhập'}
+          </button>
+        </form>
+        {!isReset && (
+          <p className="auth-switch">
+            {isRegister ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
+            <a href={isRegister ? '/login' : '/register'}>{isRegister ? 'Đăng nhập' : 'Đăng ký'}</a>
+          </p>
+        )}
+        {!isRegister && !isReset && <p className="auth-switch"><a href="/reset-password">Quên mật khẩu?</a></p>}
+        <a className="back-home" href="/">← Trở về trang chủ</a>
+      </section>
+    </main>
+  )
+}
+
+const dashboardTitles = {
+  CUSTOMER: ['Không gian khách hàng', 'Đặt vé, quản lý vé và xem các gợi ý dành cho bạn.'],
+  STAFF: ['Cổng thông tin nhân viên', 'Tra cứu vé, check-in và quản lý ca làm việc.'],
+  ADMIN: ['Bảng điều khiển quản trị', 'Quản lý nội dung, rạp, lịch chiếu, tài khoản và báo cáo.'],
+}
+
+function Dashboard({ user, role, onLogout }) {
+  const hasRole = user?.roles?.includes(role) || (role === 'STAFF' && user?.roles?.includes('ADMIN'))
+  const [title, subtitle] = dashboardTitles[role]
+
+  useEffect(() => {
+    if (!user) window.location.replace('/login')
+    else if (!hasRole) window.location.replace(homeForUser(user))
+  }, [hasRole, user])
+
+  if (!user || !hasRole) return <main className="dashboard-loading">Đang mở không gian tài khoản…</main>
+  const Workspace = role === 'CUSTOMER'
+    ? CustomerWorkspace
+    : role === 'STAFF'
+      ? StaffWorkspace
+      : AdminWorkspace
+
+  return (
+    <div className="dashboard-shell">
+      <header className="dashboard-header">
+        <a className="brand" href="/"><span className="brand-mark" aria-hidden="true">L</span><span>Lotte <small>CINEMA</small></span></a>
+        <div className="dashboard-user">
+          <div><strong>{user.fullName}</strong><span>{roleLabels[role]}</span></div>
+          <button className="text-button" type="button" onClick={onLogout}>Đăng xuất</button>
+        </div>
+      </header>
+      <main className="dashboard-main">
+        <p className="eyebrow">Lotte · {roleLabels[role].toLocaleUpperCase('vi-VN')}</p>
+        <h1>{title}</h1>
+        <p className="dashboard-subtitle">{subtitle}</p>
+        <Workspace />
+        <a className="back-home dashboard-back" href="/">← Về trang chủ</a>
+      </main>
+    </div>
+  )
+}
+
+export default function App() {
+  const [user, setUser] = useState(null)
+  const [authLoaded, setAuthLoaded] = useState(false)
+  const [authError, setAuthError] = useState('')
+  const path = window.location.pathname.replace(/\/+$/, '') || '/'
+  const movieRoute = path.match(/^\/movies\/(\d+)$/)
+  const isStaffOrAdmin = user?.roles?.some((role) => role === 'STAFF' || role === 'ADMIN')
+
+  useEffect(() => {
+    apiRequest('/api/auth/me')
+      .then(setUser)
+      .catch((requestError) => {
+        if (requestError.status !== 401) setAuthError(errorMessage(requestError))
+      })
+      .finally(() => setAuthLoaded(true))
+  }, [])
+
+  useEffect(() => {
+    if (!authLoaded) return
+    if (isStaffOrAdmin && (path === '/' || movieRoute)) {
+      window.location.replace(homeForUser(user))
+    }
+  }, [authLoaded, isStaffOrAdmin, path, user])
+
+  async function logout() {
+    try {
+      await apiRequest('/api/auth/logout', { method: 'POST' })
+      setUser(null)
+      window.location.assign('/')
+    } catch (requestError) {
+      setAuthError(errorMessage(requestError))
+    }
+  }
+
+  if (path === '/login' || path === '/register' || path === '/reset-password') {
+    return <AuthPage key={path} mode={path.slice(1)} />
+  }
+  if (!authLoaded && (path === '/customer' || path === '/staff' || path === '/admin' || movieRoute)) {
+    return <main className="dashboard-loading">Đang tải tài khoản…</main>
+  }
+  if (isStaffOrAdmin && (path === '/' || movieRoute)) {
+    return <main className="dashboard-loading">Đang chuyển đến không gian tài khoản…</main>
+  }
+  if (path === '/customer' || path === '/staff' || path === '/admin') {
+    const role = path.slice(1).toUpperCase()
+    return <Dashboard user={user} role={role} onLogout={logout} />
+  }
+  if (movieRoute) {
+    return <MovieDetailPage movieId={movieRoute[1]} user={user} onLogout={logout} />
+  }
+
+  return (
+    <>
+      {authError && <p className="connection-message" role="alert">{authError}</p>}
+      <HomePage user={user} onLogout={logout} />
+    </>
+  )
+}
