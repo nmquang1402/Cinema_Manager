@@ -302,6 +302,16 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .active-booking-banner { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 0 0 24px; }
 .active-booking-banner strong { font-size: 13px; }
 .active-booking-banner p { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
+.payment-checkout { flex: 1 0 100%; min-width: 0; margin-top: 14px; padding: 16px; border: 1px solid #e3d4ca; background: #fff; }
+.payment-checkout-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.payment-checkout-heading strong { font-size: 13px; }
+.payment-checkout-heading p { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
+.payment-provider-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 13px; }
+.payment-provider-options > span { flex-basis: 100%; color: #55574f; font-size: 11px; }
+.payment-provider-content { display: grid; justify-items: start; gap: 10px; margin-top: 12px; }
+.payment-provider-content > p { margin: 0; }
+.payment-qr-image { display: block; width: min(100%, 260px); max-height: 300px; object-fit: contain; border: 1px solid var(--line); background: #fff; }
+.payment-provider-content .button-link { padding: 0 14px; }
 @media (max-width: 760px) {
   .workspace-columns { grid-template-columns: 1fr; }
   .showtime-workspace-columns { grid-template-columns: 1fr; }

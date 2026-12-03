@@ -55,17 +55,18 @@ VALUES
     (3, 4, 2, '2026-11-24 14:00:00', '2026-11-24 22:00:00', 'COMPLETED');
 
 INSERT INTO movies
-    (id, title, synopsis, duration_minutes, release_date, poster_url, trailer_url, status)
+    (id, title, synopsis, duration_minutes, release_date, showing_start_date, showing_end_date,
+     poster_url, trailer_url)
 VALUES
     (1, 'Dải Ngân Hà', 'Một chuyến phiêu lưu vượt qua những vì sao.', 120, '2026-11-01',
-     'https://example.com/posters/dai-ngan-ha.jpg', 'https://example.com/trailers/dai-ngan-ha',
-     'NOW_SHOWING'),
+     '2026-11-01', '2026-12-31',
+     'https://example.com/posters/dai-ngan-ha.jpg', 'https://example.com/trailers/dai-ngan-ha'),
     (2, 'Ngày Mai Bắt Đầu', 'Câu chuyện về một khởi đầu mới.', 110, '2026-12-02',
-     'https://example.com/posters/ngay-mai.jpg', 'https://example.com/trailers/ngay-mai',
-     'COMING_SOON'),
+     '2026-12-05', '2027-01-31',
+     'https://example.com/posters/ngay-mai.jpg', 'https://example.com/trailers/ngay-mai'),
     (3, 'Con Đường Trở Về', 'Hành trình tìm lại gia đình và chính mình.', 105, '2026-10-15',
-     'https://example.com/posters/con-duong.jpg', 'https://example.com/trailers/con-duong',
-     'NOW_SHOWING');
+     '2026-10-15', '2026-11-30',
+     'https://example.com/posters/con-duong.jpg', 'https://example.com/trailers/con-duong');
 
 INSERT INTO genres (id, name)
 VALUES

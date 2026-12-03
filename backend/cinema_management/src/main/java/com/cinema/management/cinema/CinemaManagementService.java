@@ -235,7 +235,14 @@ public class CinemaManagementService {
 		if (!admin) {
 			sql.append(" AND st.status = 'SCHEDULED' AND st.starts_at >= UTC_TIMESTAMP()")
 					.append(" AND a.status = 'ACTIVE' AND c.status = 'ACTIVE'")
-					.append(" AND m.status IN ('COMING_SOON', 'NOW_SHOWING')");
+					.append("""
+							AND CASE
+								WHEN m.showing_start_date IS NULL OR m.showing_end_date IS NULL THEN 'UNSCHEDULED'
+								WHEN CURRENT_DATE < m.showing_start_date THEN 'COMING_SOON'
+								WHEN CURRENT_DATE <= m.showing_end_date THEN 'NOW_SHOWING'
+								ELSE 'ENDED'
+							END IN ('COMING_SOON', 'NOW_SHOWING')
+							""");
 		}
 		sql.append(" ORDER BY st.starts_at");
 		return jdbcTemplate.queryForList(sql.toString(), args.toArray());
@@ -265,7 +272,14 @@ public class CinemaManagementService {
 	@Transactional
 	public Map<String, Object> createShowtime(ShowtimeRequest request) {
 		Map<String, Object> movie = queryOne("""
-				SELECT duration_minutes, status FROM movies WHERE id = ?
+				SELECT duration_minutes,
+					CASE
+						WHEN showing_start_date IS NULL OR showing_end_date IS NULL THEN 'UNSCHEDULED'
+						WHEN CURRENT_DATE < showing_start_date THEN 'COMING_SOON'
+						WHEN CURRENT_DATE <= showing_end_date THEN 'NOW_SHOWING'
+						ELSE 'ENDED'
+					END AS status
+				FROM movies WHERE id = ?
 				""", request.movieId(), "Không tìm thấy phim");
 		if (!Set.of("NOW_SHOWING", "COMING_SOON").contains(movie.get("status"))) {
 			throw new ApiException(HttpStatus.CONFLICT, "Phim chưa sẵn sàng để xếp lịch chiếu");

@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.cinema.management.common.CinemaDtos.BookingRequest;
 import com.cinema.management.common.CinemaDtos.CheckInRequest;
+import com.cinema.management.common.CinemaDtos.PaymentRequest;
 import com.cinema.management.common.CinemaDtos.ShiftRequest;
 import com.cinema.management.common.CinemaDtos.SimulatePaymentRequest;
 import com.cinema.management.common.CinemaDtos.TicketPassRequest;
@@ -69,9 +70,17 @@ public class BookingController {
 	@PostMapping("/api/customer/bookings/{bookingId}/payments")
 	public ResponseEntity<Map<String, Object>> createPayment(
 			@AuthenticationPrincipal AppUser user,
-			@PathVariable long bookingId) {
+			@PathVariable long bookingId,
+			@Valid @RequestBody PaymentRequest request) {
 		return ResponseEntity.status(HttpStatus.CREATED)
-				.body(bookingService.createBookingPayment(user.getId(), bookingId));
+				.body(bookingService.createBookingPayment(user.getId(), bookingId, request.provider()));
+	}
+
+	@GetMapping("/api/customer/payments/{paymentId}")
+	public Map<String, Object> paymentStatus(
+			@AuthenticationPrincipal AppUser user,
+			@PathVariable long paymentId) {
+		return bookingService.paymentStatus(user.getId(), paymentId);
 	}
 
 	@PostMapping("/api/customer/payments/{paymentId}/simulate")

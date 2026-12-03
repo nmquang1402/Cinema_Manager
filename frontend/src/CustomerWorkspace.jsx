@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiRequest, errorMessage, formatDateTime, formatMoney } from './api.js'
+import PaymentCheckout from './PaymentCheckout.jsx'
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
@@ -25,6 +26,7 @@ export default function CustomerWorkspace({ initialTab = 'booking', showBooking 
   const [showtimeId, setShowtimeId] = useState('')
   const [date, setDate] = useState(today())
   const [selectedSeatIds, setSelectedSeatIds] = useState([])
+  const [payingBookingId, setPayingBookingId] = useState(null)
   const [passPrice, setPassPrice] = useState('100000')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -147,16 +149,14 @@ export default function CustomerWorkspace({ initialTab = 'booking', showBooking 
     })
   }
 
-  async function payBooking(bookingId) {
-    await runAction(async () => {
-      const payment = await apiRequest(`/api/customer/bookings/${bookingId}/payments`, { method: 'POST' })
-      await apiRequest(`/api/customer/payments/${payment.id}/simulate`, {
-        method: 'POST',
-        body: JSON.stringify({ success: true }),
-      })
+  async function bookingPaymentSucceeded() {
+    try {
       await loadAccountData()
-      setMessage('Thanh toán mô phỏng thành công. Vé đã được phát hành.')
-    })
+      setMessage('Thanh toán sandbox thành công. Vé đã được phát hành.')
+      setPayingBookingId(null)
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    }
   }
 
   async function cancelBooking(bookingId) {
@@ -302,9 +302,18 @@ export default function CustomerWorkspace({ initialTab = 'booking', showBooking 
                 </div>
                 {booking.status === 'PENDING' && (
                   <div className="button-row">
-                    <button className="submit-button compact" type="button" disabled={busy} onClick={() => payBooking(booking.id)}>Thanh toán demo</button>
+                    <button className="submit-button compact" type="button" disabled={busy} onClick={() => setPayingBookingId(
+                      String(payingBookingId) === String(booking.id) ? null : booking.id,
+                    )}>{String(payingBookingId) === String(booking.id) ? 'Đóng thanh toán' : 'Thanh toán'}</button>
                     <button className="secondary-button" type="button" disabled={busy} onClick={() => cancelBooking(booking.id)}>Hủy đơn</button>
                   </div>
+                )}
+                {booking.status === 'PENDING' && String(payingBookingId) === String(booking.id) && (
+                  <PaymentCheckout
+                    booking={booking}
+                    onPaid={bookingPaymentSucceeded}
+                    onClose={() => setPayingBookingId(null)}
+                  />
                 )}
               </article>
             ))}

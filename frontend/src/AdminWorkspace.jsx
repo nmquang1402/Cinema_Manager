@@ -14,9 +14,10 @@ const emptyMovie = () => ({
   synopsis: '',
   durationMinutes: 120,
   releaseDate: today(),
+  showingStartDate: '',
+  showingEndDate: '',
   posterUrl: '',
   trailerUrl: '',
-  status: 'NOW_SHOWING',
   genres: '',
   directors: '',
   actors: '',
@@ -33,6 +34,14 @@ const sections = [
 
 function splitNames(value) {
   return value.split(',').map((item) => item.trim()).filter(Boolean)
+}
+
+function movieStatusLabel(status) {
+  if (status === 'NOW_SHOWING') return 'Đang chiếu'
+  if (status === 'COMING_SOON') return 'Sắp chiếu'
+  if (status === 'ENDED') return 'Đã hết đợt chiếu'
+  if (status === 'UNSCHEDULED') return 'Chưa xếp lịch chiếu'
+  return status
 }
 
 function defaultVipSeats(rows, columns) {
@@ -226,9 +235,10 @@ export default function AdminWorkspace() {
       synopsis: movieForm.synopsis,
       durationMinutes: Number(movieForm.durationMinutes),
       releaseDate: movieForm.releaseDate || null,
+      showingStartDate: movieForm.showingStartDate,
+      showingEndDate: movieForm.showingEndDate,
       posterUrl: movieForm.posterUrl || null,
       trailerUrl: movieForm.trailerUrl || null,
-      status: movieForm.status,
       genres: splitNames(movieForm.genres),
       directors: splitNames(movieForm.directors),
       actors: splitNames(movieForm.actors),
@@ -249,9 +259,10 @@ export default function AdminWorkspace() {
       synopsis: movie.synopsis || '',
       durationMinutes: movie.duration_minutes || 120,
       releaseDate: movie.release_date ? String(movie.release_date).slice(0, 10) : '',
+      showingStartDate: movie.showing_start_date ? String(movie.showing_start_date).slice(0, 10) : '',
+      showingEndDate: movie.showing_end_date ? String(movie.showing_end_date).slice(0, 10) : '',
       posterUrl: movie.poster_url || '',
       trailerUrl: movie.trailer_url || '',
-      status: movie.status || 'NOW_SHOWING',
       genres: movie.genres || '',
       directors: movie.directors || '',
       actors: movie.actors || '',
@@ -393,11 +404,11 @@ export default function AdminWorkspace() {
                 <label className="field">Thời lượng (phút)<input type="number" min="1" max="600" value={movieForm.durationMinutes} onChange={(event) => setMovieForm({ ...movieForm, durationMinutes: event.target.value })} required /></label>
                 <label className="field">Ngày phát hành<input type="date" value={movieForm.releaseDate} onChange={(event) => setMovieForm({ ...movieForm, releaseDate: event.target.value })} /></label>
               </div>
-              <label className="field">Trạng thái
-                <select value={movieForm.status} onChange={(event) => setMovieForm({ ...movieForm, status: event.target.value })}>
-                  <option value="NOW_SHOWING">Đang chiếu</option><option value="COMING_SOON">Sắp chiếu</option><option value="STOPPED">Tạm dừng</option><option value="ENDED">Đã kết thúc</option>
-                </select>
-              </label>
+              <div className="form-grid">
+                <label className="field">Bắt đầu chiếu<input type="date" value={movieForm.showingStartDate} onChange={(event) => setMovieForm({ ...movieForm, showingStartDate: event.target.value })} required /></label>
+                <label className="field">Kết thúc chiếu<input type="date" min={movieForm.showingStartDate || undefined} value={movieForm.showingEndDate} onChange={(event) => setMovieForm({ ...movieForm, showingEndDate: event.target.value })} required /></label>
+              </div>
+              <p className="helper-text">Trạng thái sẽ tự động chuyển giữa sắp chiếu, đang chiếu và đã hết theo khoảng thời gian này.</p>
               <label className="field">Thể loại (phân cách bằng dấu phẩy)<input value={movieForm.genres} onChange={(event) => setMovieForm({ ...movieForm, genres: event.target.value })} placeholder="Hành động, Phiêu lưu" /></label>
               <label className="field">Đạo diễn<input value={movieForm.directors} onChange={(event) => setMovieForm({ ...movieForm, directors: event.target.value })} /></label>
               <label className="field">Diễn viên<input value={movieForm.actors} onChange={(event) => setMovieForm({ ...movieForm, actors: event.target.value })} /></label>
@@ -414,7 +425,7 @@ export default function AdminWorkspace() {
             <div className="record-list">
               {movies.map((movie) => (
                 <article className="record-card" key={movie.id}>
-                  <div><strong>{movie.title}</strong><p>{movie.status} · {movie.duration_minutes} phút · {movie.genres || 'Chưa phân loại'}</p></div>
+                  <div><strong>{movie.title}</strong><p>{movieStatusLabel(movie.status)} · {movie.showing_start_date ? String(movie.showing_start_date).slice(0, 10) : 'Chưa đặt ngày'} – {movie.showing_end_date ? String(movie.showing_end_date).slice(0, 10) : 'Chưa đặt ngày'} · {movie.duration_minutes} phút · {movie.genres || 'Chưa phân loại'}</p></div>
                   <div className="button-row">
                     <button className="secondary-button" type="button" onClick={() => editMovie(movie)}>Sửa</button>
                     <button className="secondary-button danger-button" type="button" disabled={busy} onClick={() => {

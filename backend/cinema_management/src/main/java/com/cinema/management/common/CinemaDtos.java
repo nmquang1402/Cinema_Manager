@@ -28,12 +28,14 @@ public final class CinemaDtos {
 			@Max(value = 600, message = "Thời lượng không hợp lệ")
 			Integer durationMinutes,
 			LocalDate releaseDate,
+			@NotNull(message = "Vui lòng chọn ngày bắt đầu chiếu")
+			LocalDate showingStartDate,
+			@NotNull(message = "Vui lòng chọn ngày kết thúc chiếu")
+			LocalDate showingEndDate,
 			@Size(max = 2048, message = "Đường dẫn poster quá dài")
 			String posterUrl,
 			@Size(max = 2048, message = "Đường dẫn trailer quá dài")
 			String trailerUrl,
-			@NotBlank(message = "Vui lòng chọn trạng thái phim")
-			String status,
 			List<@NotBlank String> genres,
 			List<@NotBlank String> directors,
 			List<@NotBlank String> actors) {
@@ -112,6 +114,11 @@ public final class CinemaDtos {
 	public record SimulatePaymentRequest(
 			@NotNull
 			Boolean success) {
+	}
+
+	public record PaymentRequest(
+			@NotBlank
+			String provider) {
 	}
 
 	public record TicketPassRequest(

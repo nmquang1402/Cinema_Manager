@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDate;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -17,6 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.cinema.management.cinema.CinemaManagementService;
+import com.cinema.management.catalog.MovieCatalogService;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -31,6 +34,9 @@ class CinemaManagementApplicationTests {
 
 	@Autowired
 	private CinemaManagementService cinemaManagementService;
+
+	@Autowired
+	private MovieCatalogService movieCatalogService;
 
 	@Test
 	void contextLoads() {
@@ -137,7 +143,8 @@ class CinemaManagementApplicationTests {
 				CREATE TABLE IF NOT EXISTS movies (
 					id BIGINT PRIMARY KEY, title VARCHAR(255), synopsis VARCHAR(1000),
 					duration_minutes INT, release_date DATE, poster_url VARCHAR(1000),
-					trailer_url VARCHAR(1000), status VARCHAR(32)
+					showing_start_date DATE, showing_end_date DATE,
+					trailer_url VARCHAR(1000)
 				)
 				""");
 		jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS genres (id BIGINT PRIMARY KEY, name VARCHAR(150))");
@@ -150,13 +157,54 @@ class CinemaManagementApplicationTests {
 				""");
 		jdbcTemplate.update("""
 				INSERT INTO movies
-					(id, title, synopsis, duration_minutes, release_date, status)
-				VALUES (1, 'Public film', 'Demo', 90, DATE '2026-01-01', 'NOW_SHOWING')
-				""");
+					(id, title, synopsis, duration_minutes, release_date, showing_start_date, showing_end_date)
+				VALUES (?, 'Public film', 'Demo', 90, ?, ?, ?)
+				""", 1, LocalDate.of(2026, 1, 1), LocalDate.now().minusDays(1), LocalDate.now().plusDays(1));
 
 		mockMvc.perform(get("/api/customer/movies"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$[0].TITLE").value("Public film"));
+	}
+
+	@Test
+	void movieStatusIsCalculatedFromShowingPeriod() throws Exception {
+		jdbcTemplate.execute("""
+				CREATE TABLE IF NOT EXISTS movies (
+					id BIGINT PRIMARY KEY, title VARCHAR(255), synopsis VARCHAR(1000),
+					duration_minutes INT, release_date DATE, poster_url VARCHAR(1000),
+					showing_start_date DATE, showing_end_date DATE,
+					trailer_url VARCHAR(1000)
+				)
+				""");
+		jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS genres (id BIGINT PRIMARY KEY, name VARCHAR(150))");
+		jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS movie_genres (movie_id BIGINT, genre_id BIGINT)");
+		jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS movie_people (id BIGINT PRIMARY KEY, full_name VARCHAR(150))");
+		jdbcTemplate.execute("""
+				CREATE TABLE IF NOT EXISTS movie_credits (
+					movie_id BIGINT, person_id BIGINT, credit_type VARCHAR(32)
+				)
+				""");
+		long movieId = 7891;
+		LocalDate today = LocalDate.now();
+		jdbcTemplate.update("""
+				INSERT INTO movies
+					(id, title, duration_minutes, showing_start_date, showing_end_date)
+				VALUES (?, 'Scheduled film', 90, NULL, NULL)
+				""", movieId);
+
+		assertEquals("UNSCHEDULED", movieCatalogService.getMovie(movieId).get("STATUS"));
+		jdbcTemplate.update("""
+				UPDATE movies SET showing_start_date = ?, showing_end_date = ? WHERE id = ?
+				""", today.plusDays(2), today.plusDays(4), movieId);
+		assertEquals("COMING_SOON", movieCatalogService.getMovie(movieId).get("STATUS"));
+
+		jdbcTemplate.update("""
+				UPDATE movies SET showing_start_date = ?, showing_end_date = ? WHERE id = ?
+				""", today, today, movieId);
+		assertEquals("NOW_SHOWING", movieCatalogService.getMovie(movieId).get("STATUS"));
+
+		jdbcTemplate.update("UPDATE movies SET showing_end_date = ? WHERE id = ?", today.minusDays(1), movieId);
+		assertEquals("ENDED", movieCatalogService.getMovie(movieId).get("STATUS"));
 	}
 
 	@Test

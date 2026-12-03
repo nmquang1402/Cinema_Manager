@@ -92,14 +92,15 @@ CREATE TABLE IF NOT EXISTS movies (
     synopsis TEXT NULL,
     duration_minutes SMALLINT NOT NULL,
     release_date DATE NULL,
+    showing_start_date DATE NULL,
+    showing_end_date DATE NULL,
     poster_url VARCHAR(2048) NULL,
     trailer_url VARCHAR(2048) NULL,
-    status ENUM('COMING_SOON', 'NOW_SHOWING', 'STOPPED', 'ENDED') NOT NULL DEFAULT 'COMING_SOON',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     KEY idx_movies_title (title),
-    KEY idx_movies_status_release (status, release_date)
+    KEY idx_movies_showing_period (showing_start_date, showing_end_date)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS genres (

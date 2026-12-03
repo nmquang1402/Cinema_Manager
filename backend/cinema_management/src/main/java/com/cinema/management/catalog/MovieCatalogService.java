@@ -5,7 +5,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.annotation.PostConstruct;
+
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -19,11 +22,55 @@ import com.cinema.management.common.CinemaDtos.MovieRequest;
 @Service
 public class MovieCatalogService {
 
-	private static final Set<String> MOVIE_STATUSES = Set.of("COMING_SOON", "NOW_SHOWING", "STOPPED", "ENDED");
+	private static final Set<String> MOVIE_STATUSES = Set.of("COMING_SOON", "NOW_SHOWING", "ENDED");
 	private final JdbcTemplate jdbcTemplate;
 
 	public MovieCatalogService(JdbcTemplate jdbcTemplate) {
 		this.jdbcTemplate = jdbcTemplate;
+	}
+
+	@PostConstruct
+	void ensureShowingPeriodColumns() {
+		String schemaExpression = jdbcTemplate.execute((ConnectionCallback<String>) connection ->
+				"MySQL".equalsIgnoreCase(connection.getMetaData().getDatabaseProductName())
+						? "DATABASE()" : "CURRENT_SCHEMA()");
+		Integer movieTableCount = jdbcTemplate.queryForObject("""
+				SELECT COUNT(*) FROM information_schema.tables
+				WHERE LOWER(table_name) = 'movies'
+					AND table_schema = %s
+				""".formatted(schemaExpression), Integer.class);
+		if (movieTableCount == null || movieTableCount == 0) {
+			return;
+		}
+		for (String column : List.of("showing_start_date", "showing_end_date")) {
+			Integer count = jdbcTemplate.queryForObject("""
+					SELECT COUNT(*) FROM information_schema.columns
+					WHERE LOWER(table_name) = 'movies'
+						AND LOWER(column_name) = ?
+						AND table_schema = %s
+					""".formatted(schemaExpression), Integer.class, column);
+			if (count == null || count == 0) {
+				jdbcTemplate.execute("ALTER TABLE movies ADD COLUMN " + column + " DATE NULL");
+			}
+		}
+		Integer statusIndexCount = jdbcTemplate.queryForObject("""
+				SELECT COUNT(*) FROM information_schema.statistics
+				WHERE table_schema = %s
+					AND table_name = 'movies'
+					AND index_name = 'idx_movies_status_release'
+				""".formatted(schemaExpression), Integer.class);
+		if (statusIndexCount != null && statusIndexCount > 0) {
+			jdbcTemplate.execute("ALTER TABLE movies DROP INDEX idx_movies_status_release");
+		}
+		Integer statusColumnCount = jdbcTemplate.queryForObject("""
+				SELECT COUNT(*) FROM information_schema.columns
+				WHERE LOWER(table_name) = 'movies'
+					AND LOWER(column_name) = 'status'
+					AND table_schema = %s
+				""".formatted(schemaExpression), Integer.class);
+		if (statusColumnCount != null && statusColumnCount > 0) {
+			jdbcTemplate.execute("ALTER TABLE movies DROP COLUMN status");
+		}
 	}
 
 	public List<Map<String, Object>> browse(String query, String status) {
@@ -31,7 +78,10 @@ public class MovieCatalogService {
 		if (status != null && !MOVIE_STATUSES.contains(status)) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Trạng thái phim không hợp lệ");
 		}
-		String statusFilter = status == null ? " AND m.status IN ('COMING_SOON', 'NOW_SHOWING')" : " AND m.status = ?";
+		String statusExpression = movieStatusExpression();
+		String statusFilter = status == null
+				? " AND " + statusExpression + " IN ('COMING_SOON', 'NOW_SHOWING')"
+				: " AND " + statusExpression + " = ?";
 		String sql = movieSelect() + """
 				 WHERE (? = '' OR m.title LIKE CONCAT('%', ?, '%'))
 				""" + statusFilter + " GROUP BY m.id ORDER BY m.release_date DESC, m.title";
@@ -66,21 +116,23 @@ public class MovieCatalogService {
 
 	@Transactional
 	public Map<String, Object> create(MovieRequest request) {
-		validateStatus(request.status());
+		validateShowingPeriod(request);
 		KeyHolder key = new GeneratedKeyHolder();
 		jdbcTemplate.update(connection -> {
 			var statement = connection.prepareStatement("""
 					INSERT INTO movies
-						(title, synopsis, duration_minutes, release_date, poster_url, trailer_url, status)
-					VALUES (?, ?, ?, ?, ?, ?, ?)
+						(title, synopsis, duration_minutes, release_date,
+						 showing_start_date, showing_end_date, poster_url, trailer_url)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 					""", java.sql.Statement.RETURN_GENERATED_KEYS);
 			statement.setString(1, request.title().trim());
 			statement.setString(2, request.synopsis());
 			statement.setInt(3, request.durationMinutes());
 			statement.setObject(4, request.releaseDate());
-			statement.setString(5, request.posterUrl());
-			statement.setString(6, request.trailerUrl());
-			statement.setString(7, request.status());
+			statement.setObject(5, request.showingStartDate());
+			statement.setObject(6, request.showingEndDate());
+			statement.setString(7, request.posterUrl());
+			statement.setString(8, request.trailerUrl());
 			return statement;
 		}, key);
 		long movieId = requireGeneratedId(key);
@@ -90,15 +142,15 @@ public class MovieCatalogService {
 
 	@Transactional
 	public Map<String, Object> update(long movieId, MovieRequest request) {
-		validateStatus(request.status());
+		validateShowingPeriod(request);
 		int updated = jdbcTemplate.update("""
 				UPDATE movies
 				SET title = ?, synopsis = ?, duration_minutes = ?, release_date = ?,
-					poster_url = ?, trailer_url = ?, status = ?
+					showing_start_date = ?, showing_end_date = ?, poster_url = ?, trailer_url = ?
 				WHERE id = ?
 				""",
 				request.title().trim(), request.synopsis(), request.durationMinutes(), request.releaseDate(),
-				request.posterUrl(), request.trailerUrl(), request.status(), movieId);
+				request.showingStartDate(), request.showingEndDate(), request.posterUrl(), request.trailerUrl(), movieId);
 		if (updated != 1) {
 			throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy phim");
 		}
@@ -124,7 +176,7 @@ public class MovieCatalogService {
 	public List<Map<String, Object>> recommendations(long userId) {
 		return jdbcTemplate.queryForList("""
 				SELECT m.id, m.title, m.synopsis, m.duration_minutes, m.release_date,
-					m.poster_url, m.trailer_url, m.status,
+					m.poster_url, m.trailer_url, %s AS status,
 					COUNT(DISTINCT matching.genre_id) AS matching_genres,
 					COUNT(DISTINCT popularity.id) AS booking_count
 				FROM movies m
@@ -147,7 +199,7 @@ public class MovieCatalogService {
 				LEFT JOIN showtimes popular_showtime ON popular_showtime.movie_id = m.id
 				LEFT JOIN bookings popularity
 					ON popularity.showtime_id = popular_showtime.id AND popularity.status = 'BOOKED'
-				WHERE m.status IN ('COMING_SOON', 'NOW_SHOWING')
+				WHERE %s IN ('COMING_SOON', 'NOW_SHOWING')
 					AND NOT EXISTS (
 						SELECT 1 FROM movie_views seen
 						WHERE seen.user_id = ? AND seen.movie_id = m.id
@@ -163,7 +215,7 @@ public class MovieCatalogService {
 				GROUP BY m.id
 				ORDER BY matching_genres DESC, booking_count DESC, m.release_date DESC
 				LIMIT 10
-				""", userId, userId, userId, userId);
+				""".formatted(movieStatusExpression(), movieStatusExpression()), userId, userId, userId, userId);
 	}
 
 	private void saveRelations(long movieId, MovieRequest request) {
@@ -207,9 +259,12 @@ public class MovieCatalogService {
 		return cleaned;
 	}
 
-	private static void validateStatus(String status) {
-		if (!MOVIE_STATUSES.contains(status)) {
-			throw new ApiException(HttpStatus.BAD_REQUEST, "Trạng thái phim không hợp lệ");
+	private static void validateShowingPeriod(MovieRequest request) {
+		if (request.showingStartDate() == null || request.showingEndDate() == null) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng chọn đầy đủ khoảng thời gian chiếu");
+		}
+		if (request.showingEndDate().isBefore(request.showingStartDate())) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Ngày kết thúc chiếu phải bằng hoặc sau ngày bắt đầu chiếu");
 		}
 	}
 
@@ -224,7 +279,8 @@ public class MovieCatalogService {
 	private static String movieSelect() {
 		return """
 				SELECT m.id, m.title, m.synopsis, m.duration_minutes, m.release_date,
-					m.poster_url, m.trailer_url, m.status,
+					m.showing_start_date, m.showing_end_date,
+					m.poster_url, m.trailer_url, %s AS status,
 					GROUP_CONCAT(DISTINCT g.name ORDER BY g.name SEPARATOR ', ') AS genres,
 					GROUP_CONCAT(DISTINCT CASE WHEN mc.credit_type = 'DIRECTOR' THEN p.full_name END
 						ORDER BY p.full_name SEPARATOR ', ') AS directors,
@@ -235,6 +291,17 @@ public class MovieCatalogService {
 				LEFT JOIN genres g ON g.id = mg.genre_id
 				LEFT JOIN movie_credits mc ON mc.movie_id = m.id
 				LEFT JOIN movie_people p ON p.id = mc.person_id
+				""".formatted(movieStatusExpression());
+	}
+
+	private static String movieStatusExpression() {
+		return """
+				CASE
+					WHEN m.showing_start_date IS NULL OR m.showing_end_date IS NULL THEN 'UNSCHEDULED'
+					WHEN CURRENT_DATE < m.showing_start_date THEN 'COMING_SOON'
+					WHEN CURRENT_DATE <= m.showing_end_date THEN 'NOW_SHOWING'
+					ELSE 'ENDED'
+				END
 				""";
 	}
 }

@@ -28,9 +28,11 @@ public class BookingService {
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 	private final JdbcTemplate jdbcTemplate;
+	private final PaymentProviderService paymentProviderService;
 
-	public BookingService(JdbcTemplate jdbcTemplate) {
+	public BookingService(JdbcTemplate jdbcTemplate, PaymentProviderService paymentProviderService) {
 		this.jdbcTemplate = jdbcTemplate;
+		this.paymentProviderService = paymentProviderService;
 	}
 
 	@Transactional
@@ -227,9 +229,13 @@ public class BookingService {
 	}
 
 	@Transactional
-	public Map<String, Object> createBookingPayment(long userId, long bookingId) {
+	public Map<String, Object> createBookingPayment(long userId, long bookingId, String requestedProvider) {
+		String provider = requestedProvider.trim().toUpperCase(Locale.ROOT);
+		if (!Set.of("MOMO", "ZALOPAY").contains(provider)) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Phương thức thanh toán không hợp lệ");
+		}
 		Map<String, Object> booking = one("""
-				SELECT id, status, total_amount_vnd, expires_at
+				SELECT id, booking_code, status, total_amount_vnd, expires_at
 				FROM bookings WHERE id = ? AND user_id = ? FOR UPDATE
 				""", bookingId, userId, "Không tìm thấy đơn đặt vé");
 		if (!"PENDING".equals(booking.get("status"))
@@ -238,38 +244,125 @@ public class BookingService {
 			throw new ApiException(HttpStatus.CONFLICT, "Đơn đặt vé đã hết hạn hoặc không thể thanh toán");
 		}
 		List<Map<String, Object>> pending = jdbcTemplate.queryForList("""
-				SELECT id, provider_transaction_code, amount_vnd, status, created_at
+				SELECT id, provider, provider_transaction_code, amount_vnd, status, qr_code_url, created_at
 				FROM payment_transactions
 				WHERE booking_id = ? AND transaction_type = 'PAYMENT' AND status = 'PENDING'
 				ORDER BY id DESC LIMIT 1
 				""", bookingId);
 		if (!pending.isEmpty()) {
-			return paymentResponse(pending.getFirst());
+			Map<String, Object> existing = pending.getFirst();
+			if (!provider.equals(existing.get("provider"))) {
+				throw new ApiException(HttpStatus.CONFLICT,
+						"Đơn đang có giao dịch chờ xử lý bằng phương thức khác");
+			}
+			return paymentById(((Number) existing.get("id")).longValue());
 		}
-		String code = "SIM-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase(Locale.ROOT);
+		String token = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
+		String code = "MOMO".equals(provider)
+				? "LM-" + bookingId + "-" + token
+				: java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"))
+						.format(java.time.format.DateTimeFormatter.ofPattern("yyMMdd"))
+						+ "_" + bookingId + "_" + token;
+		long amount = ((Number) booking.get("total_amount_vnd")).longValue();
 		KeyHolder key = new GeneratedKeyHolder();
 		jdbcTemplate.update(connection -> {
 			var statement = connection.prepareStatement("""
 					INSERT INTO payment_transactions
 						(booking_id, provider, transaction_type, provider_transaction_code, amount_vnd, status)
-					VALUES (?, 'OTHER', 'PAYMENT', ?, ?, 'PENDING')
+					VALUES (?, ?, 'PAYMENT', ?, ?, 'PENDING')
 					""", java.sql.Statement.RETURN_GENERATED_KEYS);
 			statement.setLong(1, bookingId);
-			statement.setString(2, code);
-			statement.setLong(3, ((Number) booking.get("total_amount_vnd")).longValue());
+			statement.setString(2, provider);
+			statement.setString(3, code);
+			statement.setLong(4, amount);
 			return statement;
 		}, key);
-		return paymentById(id(key));
+		long paymentId = id(key);
+		Map<String, Object> providerResponse = paymentProviderService.createPayment(
+				provider, code, booking.get("booking_code") == null ? "LM-" + bookingId
+						: booking.get("booking_code").toString(),
+				amount, userId);
+		String displayUrl = providerResponse.get("displayUrl").toString();
+		jdbcTemplate.update("UPDATE payment_transactions SET qr_code_url = ? WHERE id = ?", displayUrl, paymentId);
+		Map<String, Object> result = paymentById(paymentId);
+		result.put("checkout_url", providerResponse.get("checkoutUrl"));
+		result.put("qr_image_url", providerResponse.get("qrCodeUrl"));
+		return result;
+	}
+
+	@Transactional
+	public Map<String, Object> paymentStatus(long userId, long paymentId) {
+		return one("""
+				SELECT pt.id, pt.booking_id, pt.provider, pt.provider_transaction_code,
+					pt.amount_vnd, pt.status, pt.qr_code_url, pt.created_at
+				FROM payment_transactions pt
+				JOIN bookings b ON b.id = pt.booking_id
+				WHERE pt.id = ? AND b.user_id = ? AND pt.transaction_type = 'PAYMENT'
+				""", paymentId, userId, "Không tìm thấy giao dịch");
+	}
+
+	@Transactional
+	public Map<String, Object> confirmProviderPayment(PaymentProviderService.ProviderNotification notification) {
+		Map<String, Object> paymentReference = one("""
+				SELECT id, booking_id
+				FROM payment_transactions
+				WHERE provider = ? AND provider_transaction_code = ? AND transaction_type = 'PAYMENT'
+				""", notification.provider(), notification.orderId(), "Không tìm thấy giao dịch sandbox");
+		Object bookingId = paymentReference.get("booking_id");
+		if (bookingId == null) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Giao dịch sandbox không thuộc đơn đặt vé");
+		}
+		Map<String, Object> booking = one("""
+				SELECT id, status, expires_at FROM bookings WHERE id = ? FOR UPDATE
+				""", bookingId, "Không tìm thấy đơn đặt vé");
+		Map<String, Object> payment = one("""
+				SELECT id, booking_id, provider, provider_transaction_code, amount_vnd, status
+				FROM payment_transactions
+				WHERE id = ? AND transaction_type = 'PAYMENT'
+				FOR UPDATE
+				""", paymentReference.get("id"), "Không tìm thấy giao dịch sandbox");
+		if (!notification.provider().equals(payment.get("provider"))
+				|| !notification.orderId().equals(payment.get("provider_transaction_code"))) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Thông báo không khớp giao dịch sandbox");
+		}
+		if (((Number) payment.get("amount_vnd")).longValue() != notification.amount()) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Số tiền thông báo không khớp giao dịch");
+		}
+		if ("SUCCESS".equals(payment.get("status"))) {
+			return paymentById(((Number) payment.get("id")).longValue());
+		}
+		if (!"PENDING".equals(payment.get("status"))) {
+			return paymentById(((Number) payment.get("id")).longValue());
+		}
+		if (!notification.successful()) {
+			jdbcTemplate.update("UPDATE payment_transactions SET status = 'FAILED' WHERE id = ?", payment.get("id"));
+			return paymentById(((Number) payment.get("id")).longValue());
+		}
+
+		if (!"PENDING".equals(booking.get("status"))
+				|| booking.get("expires_at") == null
+				|| !localTime(booking.get("expires_at")).isAfter(now())) {
+			jdbcTemplate.update("UPDATE payment_transactions SET status = 'CANCELLED' WHERE id = ?", payment.get("id"));
+			expireBookingAndReleaseSeats(((Number) booking.get("id")).longValue());
+			return paymentById(((Number) payment.get("id")).longValue());
+		}
+
+		jdbcTemplate.update("UPDATE payment_transactions SET status = 'SUCCESS' WHERE id = ?", payment.get("id"));
+		issueBookingTickets(((Number) booking.get("id")).longValue());
+		return paymentById(((Number) payment.get("id")).longValue());
 	}
 
 	@Transactional
 	public Map<String, Object> simulatePayment(long userId, long paymentId, boolean success) {
 		Map<String, Object> payment = one("""
-				SELECT id, booking_id, ticket_pass_id, amount_vnd, status, transaction_type
+				SELECT id, booking_id, ticket_pass_id, amount_vnd, status, transaction_type, provider
 				FROM payment_transactions WHERE id = ? FOR UPDATE
 				""", paymentId, "Không tìm thấy giao dịch");
 		if (!"PENDING".equals(payment.get("status")) || !"PAYMENT".equals(payment.get("transaction_type"))) {
 			throw new ApiException(HttpStatus.CONFLICT, "Giao dịch này đã được xử lý");
+		}
+		if (!"OTHER".equals(payment.get("provider"))) {
+			throw new ApiException(HttpStatus.CONFLICT, "Không thể mô phỏng giao dịch của cổng thanh toán");
 		}
 		Object bookingId = payment.get("booking_id");
 		Object passId = payment.get("ticket_pass_id");
@@ -285,15 +378,7 @@ public class BookingService {
 					|| booking.get("expires_at") == null
 					|| !localTime(booking.get("expires_at")).isAfter(now())) {
 				jdbcTemplate.update("UPDATE payment_transactions SET status = 'CANCELLED' WHERE id = ?", paymentId);
-				jdbcTemplate.update("""
-						UPDATE bookings SET status = 'EXPIRED', expires_at = NULL
-						WHERE id = ? AND status = 'PENDING'
-						""", bookingId);
-				jdbcTemplate.update("""
-						UPDATE showtime_seats
-						SET status = 'AVAILABLE', active_booking_id = NULL, hold_expires_at = NULL
-						WHERE active_booking_id = ? AND status = 'HELD'
-						""", bookingId);
+				expireBookingAndReleaseSeats(((Number) bookingId).longValue());
 				return paymentById(paymentId);
 			}
 			if (!success) {
@@ -301,21 +386,7 @@ public class BookingService {
 				return paymentById(paymentId);
 			}
 			jdbcTemplate.update("UPDATE payment_transactions SET status = 'SUCCESS' WHERE id = ?", paymentId);
-			jdbcTemplate.update("UPDATE bookings SET status = 'BOOKED', expires_at = NULL WHERE id = ?", bookingId);
-			jdbcTemplate.update("""
-					UPDATE showtime_seats SET status = 'BOOKED', hold_expires_at = NULL
-					WHERE active_booking_id = ? AND status = 'HELD'
-					""", bookingId);
-			List<Long> bookingSeatIds = jdbcTemplate.queryForList(
-					"SELECT id FROM booking_seats WHERE booking_id = ?", Long.class, bookingId);
-			for (Long bookingSeatId : bookingSeatIds) {
-				jdbcTemplate.update("""
-						INSERT INTO tickets (ticket_code, booking_seat_id, current_owner_id)
-						SELECT ?, bs.id, b.user_id
-						FROM booking_seats bs JOIN bookings b ON b.id = bs.booking_id
-						WHERE bs.id = ?
-						""", newTicketCode(), bookingSeatId);
-			}
+			issueBookingTickets(((Number) bookingId).longValue());
 			return paymentById(paymentId);
 		}
 
@@ -638,13 +709,39 @@ public class BookingService {
 	private Map<String, Object> paymentById(long paymentId) {
 		return one("""
 				SELECT id, booking_id, ticket_pass_id, provider, transaction_type,
-					provider_transaction_code, amount_vnd, status, created_at
+					provider_transaction_code, amount_vnd, status, qr_code_url, created_at
 				FROM payment_transactions WHERE id = ?
 				""", paymentId, "Không tìm thấy giao dịch");
 	}
 
-	private static Map<String, Object> paymentResponse(Map<String, Object> payment) {
-		return payment;
+	private void issueBookingTickets(long bookingId) {
+		jdbcTemplate.update("UPDATE bookings SET status = 'BOOKED', expires_at = NULL WHERE id = ?", bookingId);
+		jdbcTemplate.update("""
+				UPDATE showtime_seats SET status = 'BOOKED', hold_expires_at = NULL
+				WHERE active_booking_id = ? AND status = 'HELD'
+				""", bookingId);
+		List<Long> bookingSeatIds = jdbcTemplate.queryForList(
+				"SELECT id FROM booking_seats WHERE booking_id = ?", Long.class, bookingId);
+		for (Long bookingSeatId : bookingSeatIds) {
+			jdbcTemplate.update("""
+					INSERT INTO tickets (ticket_code, booking_seat_id, current_owner_id)
+					SELECT ?, bs.id, b.user_id
+					FROM booking_seats bs JOIN bookings b ON b.id = bs.booking_id
+					WHERE bs.id = ?
+					""", newTicketCode(), bookingSeatId);
+		}
+	}
+
+	private void expireBookingAndReleaseSeats(long bookingId) {
+		jdbcTemplate.update("""
+				UPDATE bookings SET status = 'EXPIRED', expires_at = NULL
+				WHERE id = ? AND status = 'PENDING'
+				""", bookingId);
+		jdbcTemplate.update("""
+				UPDATE showtime_seats
+				SET status = 'AVAILABLE', active_booking_id = NULL, hold_expires_at = NULL
+				WHERE active_booking_id = ? AND status = 'HELD'
+				""", bookingId);
 	}
 
 	private Map<String, Object> one(String sql, Object argument, String notFoundMessage) {

@@ -46,7 +46,8 @@ API dùng session cookie `JSESSIONID` và CSRF. Gọi `GET /api/auth/csrf` trư�
 - Lịch/ghế: `GET /api/customer/showtimes?movieId=1&date=2026-12-01`, `GET /api/customer/showtimes/{showtimeId}/seats`. Thời gian tạo suất chiếu gửi theo ISO-8601 kèm offset, ví dụ `2026-12-01T19:00:00+07:00`; backend lưu UTC.
 - Đặt vé: `POST /api/customer/bookings` với `{ "showtimeId": 1, "seatIds": [1, 2] }`; `GET /api/customer/bookings`, `GET /api/customer/bookings/{id}`, `DELETE /api/customer/bookings/{id}`. Mỗi đơn giữ ghế 10 phút; tác vụ nền tự giải phóng ghế hết hạn.
 - Vé: `GET /api/customer/tickets`.
-- Thanh toán mô phỏng: `POST /api/customer/bookings/{bookingId}/payments`, sau đó `POST /api/customer/payments/{paymentId}/simulate` với `{ "success": true }` hoặc `false`. Thành công tạo vé và mã vé; đây chỉ là giao dịch demo, không thu tiền thật và không gọi dịch vụ bên thứ ba.
+- Thanh toán đặt vé: tạo giao dịch bằng `POST /api/customer/bookings/{bookingId}/payments` với `{ "provider": "MOMO" }` hoặc `{ "provider": "ZALOPAY" }`. Giao dịch dùng môi trường sandbox; vé chỉ được phát hành sau khi callback có chữ ký hợp lệ xác nhận thanh toán. `GET /api/customer/payments/{paymentId}` dùng để kiểm tra trạng thái.
+- Thanh toán chuyển nhượng vé vẫn mô phỏng: `POST /api/customer/payments/{paymentId}/simulate` với `{ "success": true }` hoặc `false`. Tính năng này không thu tiền thật và không gọi dịch vụ bên thứ ba.
 - Chuyển nhượng: `POST /api/customer/tickets/{ticketId}/pass` với `{ "askingPriceVnd": 80000 }`; `GET /api/customer/ticket-passes`; người mua gọi `POST /api/customer/ticket-passes/{passId}/purchase` rồi mô phỏng thanh toán qua endpoint payment ở trên. Người bán hủy bằng `DELETE /api/customer/ticket-passes/{passId}`.
 
 ### Nhân viên
@@ -59,7 +60,7 @@ API dùng session cookie `JSESSIONID` và CSRF. Gọi `GET /api/auth/csrf` trư�
 
 - Tài khoản: `GET /api/admin/users`, `GET /api/admin/customers`, `PATCH /api/admin/users/{userId}/status` với `{ "locked": true }` hoặc `false`. Khóa tài khoản sẽ hủy các lượt giữ ghế chưa thanh toán.
 - Nhân viên: `GET /api/admin/staff`, `POST /api/admin/staff`, `PUT /api/admin/staff/{userId}`. Mật khẩu tạm chỉ được trả về một lần khi tạo nhân viên; phân quyền STAFF và tạo hồ sơ nhân viên được thực hiện cùng lúc.
-- Phim: `GET/POST /api/admin/movies`, `PUT/DELETE /api/admin/movies/{movieId}`. Dữ liệu genre, đạo diễn, diễn viên gửi cùng nội dung phim.
+- Phim: `GET/POST /api/admin/movies`, `PUT/DELETE /api/admin/movies/{movieId}`. Khi thêm/sửa, chọn ngày bắt đầu và kết thúc chiếu thay vì trạng thái. Backend tự tính trạng thái: trước ngày bắt đầu là sắp chiếu, trong cả hai ngày biên của khoảng chiếu là đang chiếu, sau ngày kết thúc là đã hết đợt chiếu. Phim chưa có khoảng chiếu sẽ ở trạng thái “Chưa xếp lịch chiếu” và không xuất hiện trong danh sách đặt vé; quản trị viên cần thêm khoảng ngày. Dữ liệu genre, đạo diễn, diễn viên gửi cùng nội dung phim.
 - Ảnh/video: `POST /api/admin/media` dạng `multipart/form-data` với field `file`; trả về URL để gán vào `posterUrl` hoặc `trailerUrl`. Ảnh tối đa 10 MB, video tối đa 100 MB. Tệp được lưu trong volume `media_uploads`.
 - Rạp/phòng/ghế: `GET/POST /api/admin/cinemas`, `PUT /api/admin/cinemas/{id}`; `GET/POST /api/admin/auditoriums`, `GET/PUT /api/admin/auditoriums/{id}`, `GET /api/admin/auditoriums/{id}/seats`, `PUT /api/admin/seats/{seatId}/type`. Khi tạo phòng, gửi `cinemaId`, số hàng/cột và danh sách `vipSeats` (ví dụ `["A1", "A2"]`).
 - Suất chiếu: `GET/POST /api/admin/showtimes`, `DELETE /api/admin/showtimes/{id}` để hủy. API từ chối lịch trùng trong cùng phòng; suất đã bán vé không thể bị hủy qua thao tác này.
@@ -103,9 +104,19 @@ Thêm các GitHub Actions secrets sau:
 
 Đảm bảo package GHCR được phép tải bởi server (package public hoặc cấu hình đăng nhập registry phù hợp). Workflow đưa `docker-compose.prod.yml` lên server; `.env` phải được tạo thủ công trên server và không commit lên Git. Hãy dùng runner GitHub-hosted và key được giới hạn quyền phù hợp. Workflow deploy hiện dùng cổng HTTP mặc định 80; đặt `APP_PORT` nếu server dùng cổng khác.
 
+### Thanh toán sandbox MoMo và ZaloPay
+
+Để bật thanh toán đặt vé, đăng ký ứng dụng sandbox tương ứng rồi cấu hình các biến sau trong `.env` cục bộ hoặc file `.env` trên server; không gửi khóa bí mật qua chat và không commit chúng:
+
+- MoMo: `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY`.
+- ZaloPay: `ZALOPAY_APP_ID`, `ZALOPAY_KEY1`, `ZALOPAY_KEY2`.
+- `PAYMENT_PUBLIC_BASE_URL`: URL public của ứng dụng, ví dụ `https://cinema.example.com` (không thêm `/` cuối). URL này cần truy cập được từ Internet để nhà cung cấp gọi `/api/payments/momo/ipn` và `/api/payments/zalopay/callback`; khi thử local, dùng HTTPS tunnel và khai báo URL tunnel làm biến này.
+
+Callback không thể đến `localhost` từ sandbox bên ngoài. Giá trị mặc định trong Compose chỉ giúp ứng dụng khởi động; cần đặt URL public trước khi thử thanh toán. Môi trường provider, thông tin đăng nhập và callback cần được thiết lập trong dashboard sandbox theo hướng dẫn mới nhất của MoMo/ZaloPay. Việc thanh toán sandbox chưa xác minh được đến đầu-cuối nếu chưa có thông tin sandbox hợp lệ.
+
 ## Cấu hình database
 
-Backend lấy kết nối từ `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`; Hibernate cập nhật các bảng JPA và `schema.sql` tạo các bảng nghiệp vụ còn thiếu theo cách idempotent khi ứng dụng khởi động. Không cần reset volume hay xóa database để cập nhật. Cấu hình test dùng H2 riêng; chạy kiểm tra bằng `cd backend/cinema_management; .\mvnw.cmd test`.
+Backend lấy kết nối từ `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`; Hibernate cập nhật các bảng JPA và `schema.sql` tạo các bảng nghiệp vụ còn thiếu theo cách idempotent khi ứng dụng khởi động. Khi backend khởi động, migration bổ sung cột khoảng chiếu nếu thiếu và xóa cột trạng thái cũ `movies.status` cùng index liên quan. Các phim cũ chưa có khoảng chiếu sẽ được đánh dấu “Chưa xếp lịch chiếu” cho đến khi quản trị viên cập nhật ngày bắt đầu/kết thúc. Không cần reset volume hay xóa database để cập nhật. Cấu hình test dùng H2 riêng; chạy kiểm tra bằng `cd backend/cinema_management; .\mvnw.cmd test`.
 
 Compose dùng image `mysql:8.0` và volume `mysql_data_80`. Khi MySQL khởi tạo một volume trống lần đầu, Compose nạp `data/cinema_manager_schema.sql` trước rồi nạp `data/cinema_manager_sample_data.sql`. MySQL chỉ chạy các script trong `/docker-entrypoint-initdb.d` khi thư mục dữ liệu còn trống; với volume đã tồn tại, việc khởi động lại không chạy lại các script này và không ghi đè dữ liệu. Backend vẫn cập nhật schema nghiệp vụ còn thiếu khi khởi động.
 

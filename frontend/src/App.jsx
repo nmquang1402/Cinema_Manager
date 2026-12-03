@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import AdminWorkspace from './AdminWorkspace.jsx'
 import CustomerWorkspace from './CustomerWorkspace.jsx'
+import PaymentCheckout from './PaymentCheckout.jsx'
 import StaffWorkspace from './StaffWorkspace.jsx'
 import { apiRequest, errorMessage, formatDateTime, formatMoney } from './api.js'
 
@@ -14,6 +15,14 @@ const roleHomes = {
   CUSTOMER: '/',
   STAFF: '/staff',
   ADMIN: '/admin',
+}
+
+function movieStatusLabel(status) {
+  if (status === 'NOW_SHOWING') return 'Đang chiếu'
+  if (status === 'COMING_SOON') return 'Sắp chiếu'
+  if (status === 'ENDED') return 'Đã hết đợt chiếu'
+  if (status === 'UNSCHEDULED') return 'Chưa xếp lịch chiếu'
+  return status
 }
 
 function homeForUser(user) {
@@ -142,7 +151,7 @@ function HomePage({ user, onLogout }) {
                   : <div className="movie-poster poster-placeholder" aria-hidden="true">Lotte</div>}
                 <div className="movie-copy">
                   <span className={`movie-status${movie.status === 'COMING_SOON' ? ' upcoming' : ''}`}>
-                    {movie.status === 'NOW_SHOWING' ? 'Đang chiếu' : movie.status === 'COMING_SOON' ? 'Sắp chiếu' : movie.status}
+                    {movieStatusLabel(movie.status)}
                   </span>
                   <h3>{movie.title}</h3>
                   <p>{movie.genres || 'Chưa phân loại'} · {movie.duration_minutes} phút</p>
@@ -305,24 +314,14 @@ function MovieDetailPage({ movieId, user, onLogout }) {
     }
   }
 
-  async function payBooking() {
-    if (!activeBooking || !isCustomer) return
-    setBusy(true)
+  async function bookingPaymentSucceeded() {
     setError('')
-    setMessage('')
     try {
-      const payment = await apiRequest(`/api/customer/bookings/${activeBooking.id}/payments`, { method: 'POST' })
-      await apiRequest(`/api/customer/payments/${payment.id}/simulate`, {
-        method: 'POST',
-        body: JSON.stringify({ success: true }),
-      })
       setSeats(await apiRequest(`/api/customer/showtimes/${showtimeId}/seats`))
-      setMessage(`Thanh toán mô phỏng thành công. Mã đơn ${activeBooking.booking_code}; vé đã được phát hành.`)
+      setMessage(`Thanh toán sandbox thành công. Mã đơn ${activeBooking.booking_code}; vé đã được phát hành.`)
       setActiveBooking(null)
     } catch (requestError) {
       setError(errorMessage(requestError))
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -343,7 +342,7 @@ function MovieDetailPage({ movieId, user, onLogout }) {
                 <div className="movie-detail-copy">
                   <p className="eyebrow">CHI TIẾT PHIM</p>
                   <span className={`movie-status${movie.status === 'COMING_SOON' ? ' upcoming' : ''}`}>
-                    {movie.status === 'NOW_SHOWING' ? 'Đang chiếu' : movie.status === 'COMING_SOON' ? 'Sắp chiếu' : movie.status}
+                    {movieStatusLabel(movie.status)}
                   </span>
                   <h1>{movie.title}</h1>
                   <p>{movie.genres || 'Chưa phân loại'} · {movie.duration_minutes} phút</p>
@@ -401,10 +400,11 @@ function MovieDetailPage({ movieId, user, onLogout }) {
                 {showtimes.length === 0 && <p className="empty-state">Chưa có suất chiếu phù hợp. Hãy chọn ngày khác hoặc quay lại sau.</p>}
               </div>
               {activeBooking && (
-                <div className="payment-box active-booking-banner">
-                  <div><strong>Đơn {activeBooking.booking_code} đang giữ ghế</strong><p>Hoàn tất thanh toán trong 10 phút.</p></div>
-                  <button className="submit-button compact" type="button" disabled={busy} onClick={payBooking}>{busy ? 'Đang thanh toán…' : 'Thanh toán mô phỏng'}</button>
-                </div>
+                <PaymentCheckout
+                  booking={activeBooking}
+                  onPaid={bookingPaymentSucceeded}
+                  onClose={() => setActiveBooking(null)}
+                />
               )}
               {selectedShowtime && (
                 <div className="public-seat-panel">
