@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import QRCode from 'qrcode'
 import { apiRequest, errorMessage, formatMoney } from './api.js'
 
 const providers = [
@@ -8,6 +9,7 @@ const providers = [
 
 export default function PaymentCheckout({ booking, onPaid, onClose }) {
   const [payment, setPayment] = useState(null)
+  const [qrDataUrl, setQrDataUrl] = useState('')
   const [busyProvider, setBusyProvider] = useState('')
   const [error, setError] = useState('')
   const [pollError, setPollError] = useState('')
@@ -45,6 +47,7 @@ export default function PaymentCheckout({ booking, onPaid, onClose }) {
     setBusyProvider(provider)
     setError('')
     setPollError('')
+    setQrDataUrl('')
     try {
       const result = await apiRequest(`/api/customer/bookings/${booking.id}/payments`, {
         method: 'POST',
@@ -60,8 +63,30 @@ export default function PaymentCheckout({ booking, onPaid, onClose }) {
 
   const providerName = providers.find(([code]) => code === payment?.provider)?.[1] || payment?.provider
   const isMomo = payment?.provider === 'MOMO'
-  const qrImageUrl = payment?.qr_image_url || (isMomo ? payment?.qr_code_url : '')
+  const qrPayload = payment?.qr_image_url || (isMomo ? payment?.qr_code_url : '')
   const checkoutUrl = payment?.checkout_url || (!isMomo ? payment?.qr_code_url : '')
+
+  useEffect(() => {
+    let active = true
+    if (!qrPayload) {
+      setQrDataUrl('')
+      return undefined
+    }
+    if (qrPayload.startsWith('data:image/')) {
+      setQrDataUrl(qrPayload)
+      return undefined
+    }
+    QRCode.toDataURL(qrPayload, { width: 260, margin: 2 })
+      .then((dataUrl) => {
+        if (active) setQrDataUrl(dataUrl)
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('')
+      })
+    return () => {
+      active = false
+    }
+  }, [qrPayload])
 
   return (
     <section className="payment-checkout" aria-label="Thanh toán đơn đặt vé">
@@ -98,12 +123,12 @@ export default function PaymentCheckout({ booking, onPaid, onClose }) {
                 ? 'Đang chờ thanh toán'
                 : payment.status}
           </p>
-          {qrImageUrl && (
-            <img className="payment-qr-image" src={qrImageUrl} alt={`Mã QR thanh toán ${providerName}`} />
+          {qrDataUrl && (
+            <img className="payment-qr-image" src={qrDataUrl} alt={`Mã QR thanh toán ${providerName}`} />
           )}
           {checkoutUrl && (
             <a className="submit-button compact button-link" href={checkoutUrl} target="_blank" rel="noreferrer">
-              {qrImageUrl ? `Mở ứng dụng ${providerName}` : `Mở trang ${providerName} để quét QR`}
+              {qrPayload ? `Mở ứng dụng ${providerName}` : `Mở trang ${providerName} để quét QR`}
             </a>
           )}
           {payment.status === 'PENDING' && <p className="helper-text">Trang sẽ tự cập nhật khi nhà cung cấp xác nhận giao dịch.</p>}

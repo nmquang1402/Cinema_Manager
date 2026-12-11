@@ -111,6 +111,7 @@ Thêm các GitHub Actions secrets sau:
 - MoMo: `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY`.
 - ZaloPay: `ZALOPAY_APP_ID`, `ZALOPAY_KEY1`, `ZALOPAY_KEY2`.
 - `PAYMENT_PUBLIC_BASE_URL`: URL public của ứng dụng, ví dụ `https://cinema.example.com` (không thêm `/` cuối). URL này cần truy cập được từ Internet để nhà cung cấp gọi `/api/payments/momo/ipn` và `/api/payments/zalopay/callback`; khi thử local, dùng HTTPS tunnel và khai báo URL tunnel làm biến này.
+- `PAYMENT_SIMULATION_ENABLED`: đặt `false` ở production để tắt endpoint mô phỏng thanh toán. Compose production mặc định đã tắt, Compose local mặc định bật.
 
 Callback không thể đến `localhost` từ sandbox bên ngoài. Giá trị mặc định trong Compose chỉ giúp ứng dụng khởi động; cần đặt URL public trước khi thử thanh toán. Môi trường provider, thông tin đăng nhập và callback cần được thiết lập trong dashboard sandbox theo hướng dẫn mới nhất của MoMo/ZaloPay. Việc thanh toán sandbox chưa xác minh được đến đầu-cuối nếu chưa có thông tin sandbox hợp lệ.
 

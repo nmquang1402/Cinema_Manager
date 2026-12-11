@@ -8,6 +8,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -29,7 +31,9 @@ import tools.jackson.databind.ObjectMapper;
 public class PaymentProviderService {
 
 	private static final String MOMO_CREATE_URL = "https://test-payment.momo.vn/v2/gateway/api/create";
+	private static final String MOMO_QUERY_URL = "https://test-payment.momo.vn/v2/gateway/api/query";
 	private static final String ZALOPAY_CREATE_URL = "https://sb-openapi.zalopay.vn/v2/create";
+	private static final String ZALOPAY_QUERY_URL = "https://sb-openapi.zalopay.vn/v2/query";
 	private static final DateTimeFormatter ZALOPAY_DATE = DateTimeFormatter.ofPattern("yyMMdd")
 			.withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
 
@@ -190,6 +194,9 @@ public class PaymentProviderService {
 		request.put("item", item);
 		request.put("description", description);
 		request.put("bank_code", "");
+		if (publicBaseUrl.startsWith("https://")) {
+			request.put("callback_url", publicBaseUrl + "/api/payments/zalopay/callback");
+		}
 		request.put("mac", hmacSha256(zalopayKey1, macInput));
 		Map<String, Object> response = post(ZALOPAY_CREATE_URL, request, "ZaloPay");
 		if (number(response.get("return_code")) != 1) {
@@ -200,6 +207,86 @@ public class PaymentProviderService {
 			throw new ApiException(HttpStatus.BAD_GATEWAY, "ZaloPay không trả về đường dẫn thanh toán");
 		}
 		return Map.of("qrCodeUrl", "", "checkoutUrl", checkoutUrl, "displayUrl", checkoutUrl);
+	}
+
+	/**
+	 * Queries the sandbox provider for a pending order when webhook delivery is delayed or missed.
+	 */
+	public Optional<ProviderNotification> queryPaymentStatus(String provider, String orderId) {
+		return switch (provider) {
+			case "MOMO" -> queryMomoPayment(orderId);
+			case "ZALOPAY" -> queryZaloPayPayment(orderId);
+			default -> Optional.empty();
+		};
+	}
+
+	private Optional<ProviderNotification> queryMomoPayment(String orderId) {
+		requireConfigured(momoPartnerCode, momoAccessKey, momoSecretKey, "MoMo");
+		String requestId = UUID.randomUUID().toString();
+		String rawSignature = String.join("&",
+				"accessKey=" + momoAccessKey,
+				"orderId=" + orderId,
+				"partnerCode=" + momoPartnerCode,
+				"requestId=" + requestId);
+		Map<String, Object> request = new LinkedHashMap<>();
+		request.put("partnerCode", momoPartnerCode);
+		request.put("requestId", requestId);
+		request.put("orderId", orderId);
+		request.put("lang", "vi");
+		request.put("signature", hmacSha256(momoSecretKey, rawSignature));
+		Map<String, Object> response = post(MOMO_QUERY_URL, request, "MoMo");
+		long resultCode = number(response.get("resultCode"));
+		if (resultCode == 0) {
+			return Optional.of(new ProviderNotification(
+					"MOMO",
+					orderId,
+					number(response.get("amount")),
+					text(response.get("transId")),
+					true));
+		}
+		if (resultCode == 1005 || resultCode == 1006 || resultCode == 49) {
+			long amount = number(response.get("amount"));
+			if (amount > 0) {
+				return Optional.of(new ProviderNotification(
+						"MOMO",
+						orderId,
+						amount,
+						text(response.get("transId")),
+						false));
+			}
+		}
+		return Optional.empty();
+	}
+
+	private Optional<ProviderNotification> queryZaloPayPayment(String orderId) {
+		requireConfigured(zalopayAppId, zalopayKey1, zalopayKey2, "ZaloPay");
+		String macInput = String.join("|", zalopayAppId, orderId, zalopayKey1);
+		Map<String, Object> request = new LinkedHashMap<>();
+		request.put("app_id", Long.parseLong(zalopayAppId));
+		request.put("app_trans_id", orderId);
+		request.put("mac", hmacSha256(zalopayKey1, macInput));
+		Map<String, Object> response = post(ZALOPAY_QUERY_URL, request, "ZaloPay");
+		long returnCode = number(response.get("return_code"));
+		if (returnCode == 1) {
+			return Optional.of(new ProviderNotification(
+					"ZALOPAY",
+					orderId,
+					number(response.get("amount")),
+					text(response.get("zp_trans_id")),
+					true));
+		}
+		if (returnCode == 3) {
+			long amount = number(response.get("amount"));
+			if (amount > 0) {
+				return Optional.of(new ProviderNotification(
+						"ZALOPAY",
+						orderId,
+						amount,
+						text(response.get("zp_trans_id")),
+						false));
+			}
+		}
+		return Optional.empty();
 	}
 
 	private Map<String, Object> post(String endpoint, Map<String, Object> body, String provider) {

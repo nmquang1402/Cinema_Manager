@@ -12,7 +12,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import jakarta.annotation.PostConstruct;
+
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -29,10 +32,36 @@ public class BookingService {
 	private static final SecureRandom RANDOM = new SecureRandom();
 	private final JdbcTemplate jdbcTemplate;
 	private final PaymentProviderService paymentProviderService;
+	private final boolean paymentSimulationEnabled;
 
-	public BookingService(JdbcTemplate jdbcTemplate, PaymentProviderService paymentProviderService) {
+	public BookingService(
+			JdbcTemplate jdbcTemplate,
+			PaymentProviderService paymentProviderService,
+			@Value("${app.payment.simulation-enabled:true}") boolean paymentSimulationEnabled) {
 		this.jdbcTemplate = jdbcTemplate;
 		this.paymentProviderService = paymentProviderService;
+		this.paymentSimulationEnabled = paymentSimulationEnabled;
+	}
+
+	@PostConstruct
+	void ensurePaymentUrlColumns() {
+		if (jdbcTemplate.queryForObject("""
+				SELECT COUNT(*) FROM information_schema.tables
+				WHERE LOWER(table_name) = 'payment_transactions'
+				""", Integer.class) == 0) {
+			return;
+		}
+		for (String column : List.of("checkout_url", "qr_image_url")) {
+			Integer count = jdbcTemplate.queryForObject("""
+					SELECT COUNT(*) FROM information_schema.columns
+					WHERE LOWER(table_name) = 'payment_transactions'
+						AND LOWER(column_name) = ?
+					""", Integer.class, column);
+			if (count == null || count == 0) {
+				String sql = "ALTER TABLE payment_transactions ADD COLUMN " + column + " VARCHAR(2048) NULL";
+				jdbcTemplate.execute(sql);
+			}
+		}
 	}
 
 	@Transactional
@@ -283,7 +312,15 @@ public class BookingService {
 						: booking.get("booking_code").toString(),
 				amount, userId);
 		String displayUrl = providerResponse.get("displayUrl").toString();
-		jdbcTemplate.update("UPDATE payment_transactions SET qr_code_url = ? WHERE id = ?", displayUrl, paymentId);
+		jdbcTemplate.update("""
+				UPDATE payment_transactions
+				SET qr_code_url = ?, checkout_url = ?, qr_image_url = ?
+				WHERE id = ?
+				""",
+				displayUrl,
+				providerResponse.get("checkoutUrl"),
+				providerResponse.get("qrCodeUrl"),
+				paymentId);
 		Map<String, Object> result = paymentById(paymentId);
 		result.put("checkout_url", providerResponse.get("checkoutUrl"));
 		result.put("qr_image_url", providerResponse.get("qrCodeUrl"));
@@ -292,6 +329,25 @@ public class BookingService {
 
 	@Transactional
 	public Map<String, Object> paymentStatus(long userId, long paymentId) {
+		Map<String, Object> payment = customerBookingPayment(userId, paymentId);
+		if ("PENDING".equals(payment.get("status"))
+				&& ("MOMO".equals(payment.get("provider")) || "ZALOPAY".equals(payment.get("provider")))) {
+			try {
+				var notification = paymentProviderService.queryPaymentStatus(
+						payment.get("provider").toString(),
+						payment.get("provider_transaction_code").toString());
+				if (notification.isPresent()) {
+					confirmProviderPayment(notification.get());
+					return customerBookingPayment(userId, paymentId);
+				}
+			} catch (RuntimeException ignored) {
+				// Keep PENDING so polling continues if the sandbox query endpoint is temporarily unreachable.
+			}
+		}
+		return payment;
+	}
+
+	private Map<String, Object> customerBookingPayment(long userId, long paymentId) {
 		return one("""
 				SELECT pt.id, pt.booking_id, pt.provider, pt.provider_transaction_code,
 					pt.amount_vnd, pt.status, pt.qr_code_url, pt.created_at
@@ -354,6 +410,10 @@ public class BookingService {
 
 	@Transactional
 	public Map<String, Object> simulatePayment(long userId, long paymentId, boolean success) {
+		if (!paymentSimulationEnabled) {
+			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+					"Mô phỏng thanh toán đã bị tắt trong môi trường này");
+		}
 		Map<String, Object> payment = one("""
 				SELECT id, booking_id, ticket_pass_id, amount_vnd, status, transaction_type, provider
 				FROM payment_transactions WHERE id = ? FOR UPDATE
@@ -532,10 +592,17 @@ public class BookingService {
 		return paymentById(id(key));
 	}
 
-	public List<Map<String, Object>> searchTickets(String query) {
+	public List<Map<String, Object>> searchTickets(long staffUserId, String query) {
 		String value = query == null ? "" : query.trim();
 		if (value.isEmpty()) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng nhập mã vé, mã đặt chỗ hoặc số điện thoại");
+		}
+		List<Long> cinemaIds = jdbcTemplate.queryForList("""
+				SELECT cinema_id FROM staff_shifts
+				WHERE staff_user_id = ? AND status = 'IN_PROGRESS'
+				""", Long.class, staffUserId);
+		if (cinemaIds.isEmpty()) {
+			throw new ApiException(HttpStatus.CONFLICT, "Bạn chưa bắt đầu ca làm");
 		}
 		return jdbcTemplate.queryForList("""
 				SELECT t.id AS ticket_id, t.ticket_code, t.status AS ticket_status, b.booking_code,
@@ -551,9 +618,9 @@ public class BookingService {
 				JOIN auditoriums a ON a.id = st.auditorium_id
 				JOIN cinemas c ON c.id = a.cinema_id
 				JOIN seats s ON s.id = ss.seat_id
-				WHERE t.ticket_code = ? OR b.booking_code = ? OR u.phone = ?
+				WHERE c.id = ? AND (t.ticket_code = ? OR b.booking_code = ? OR u.phone = ?)
 				ORDER BY st.starts_at, s.seat_row, s.seat_number
-				""", value, value, value);
+				""", cinemaIds.getFirst(), value, value, value);
 	}
 
 	@Transactional
@@ -562,14 +629,26 @@ public class BookingService {
 				"SELECT COUNT(*) FROM staff_profiles WHERE user_id = ?", Integer.class, staffUserId) == 0) {
 			throw forbidden("Tài khoản chưa được thiết lập hồ sơ nhân viên");
 		}
+		List<Long> cinemaIds = jdbcTemplate.queryForList("""
+				SELECT cinema_id FROM staff_shifts
+				WHERE staff_user_id = ? AND status = 'IN_PROGRESS'
+				""", Long.class, staffUserId);
+		if (cinemaIds.isEmpty()) {
+			throw new ApiException(HttpStatus.CONFLICT, "Bạn chưa bắt đầu ca làm");
+		}
 		Map<String, Object> ticket = one("""
-				SELECT t.id, t.status, st.starts_at, st.ends_at
+				SELECT t.id, t.status, st.starts_at, st.ends_at, c.id AS cinema_id
 				FROM tickets t
 				JOIN booking_seats bs ON bs.id = t.booking_seat_id
 				JOIN showtime_seats ss ON ss.id = bs.showtime_seat_id
 				JOIN showtimes st ON st.id = ss.showtime_id
+				JOIN auditoriums a ON a.id = st.auditorium_id
+				JOIN cinemas c ON c.id = a.cinema_id
 				WHERE t.ticket_code = ? FOR UPDATE
 				""", ticketCode.trim(), "Không tìm thấy vé");
+		if (((Number) ticket.get("cinema_id")).longValue() != cinemaIds.getFirst()) {
+			throw new ApiException(HttpStatus.FORBIDDEN, "Vé không thuộc rạp đang mở ca");
+		}
 		if (!"BOOKED".equals(ticket.get("status"))) {
 			throw new ApiException(HttpStatus.CONFLICT, "Vé đã được sử dụng hoặc không hợp lệ");
 		}
@@ -590,12 +669,17 @@ public class BookingService {
 
 	@Transactional
 	public Map<String, Object> startShift(long staffUserId, long cinemaId) {
-		one("""
-				SELECT staff_code
+		Map<String, Object> profile = one("""
+				SELECT staff_code, cinema_id
 				FROM staff_profiles
 				WHERE user_id = ?
 				FOR UPDATE
 				""", staffUserId, "Tài khoản chưa được thiết lập hồ sơ nhân viên");
+		if (profile.get("cinema_id") != null
+				&& ((Number) profile.get("cinema_id")).longValue() != cinemaId) {
+			throw new ApiException(HttpStatus.FORBIDDEN,
+					"Nhân viên không được bắt đầu ca tại rạp này");
+		}
 		if (jdbcTemplate.queryForList("""
 				SELECT id FROM cinemas
 				WHERE id = ? AND status = 'ACTIVE'
@@ -709,7 +793,8 @@ public class BookingService {
 	private Map<String, Object> paymentById(long paymentId) {
 		return one("""
 				SELECT id, booking_id, ticket_pass_id, provider, transaction_type,
-					provider_transaction_code, amount_vnd, status, qr_code_url, created_at
+					provider_transaction_code, amount_vnd, status, qr_code_url,
+					checkout_url, qr_image_url, created_at
 				FROM payment_transactions WHERE id = ?
 				""", paymentId, "Không tìm thấy giao dịch");
 	}

@@ -122,8 +122,10 @@ public class BookingController {
 	}
 
 	@GetMapping("/api/staff/tickets/search")
-	public List<Map<String, Object>> searchTickets(@RequestParam String query) {
-		return bookingService.searchTickets(query);
+	public List<Map<String, Object>> searchTickets(
+			@AuthenticationPrincipal AppUser user,
+			@RequestParam String query) {
+		return bookingService.searchTickets(user.getId(), query);
 	}
 
 	@PostMapping("/api/staff/check-ins")
