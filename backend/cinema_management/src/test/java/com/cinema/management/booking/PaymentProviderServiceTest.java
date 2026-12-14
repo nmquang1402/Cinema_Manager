@@ -3,26 +3,113 @@ package com.cinema.management.booking;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 
 import com.cinema.management.common.ApiException;
 import tools.jackson.databind.ObjectMapper;
 
 class PaymentProviderServiceTest {
 
-	private final PaymentProviderService service = new PaymentProviderService(
-			new ObjectMapper(),
-			"https://cinema.example",
-			"partner",
-			"access",
-			"momo-secret",
-			"12345",
-			"zalopay-key1",
-			"zalopay-key2");
+	private PaymentProviderService service;
+	private MockRestServiceServer mockServer;
+
+	@BeforeEach
+	void setUp() {
+		RestClient.Builder builder = RestClient.builder();
+		mockServer = MockRestServiceServer.bindTo(builder).build();
+		service = new PaymentProviderService(
+				new ObjectMapper(),
+				builder,
+				"https://cinema.example",
+				"partner",
+				"access",
+				"momo-secret",
+				"12345",
+				"zalopay-key1",
+				"zalopay-key2");
+	}
+
+	@Test
+	void createsMomoQrPayloadAndCheckoutUrlSeparately() {
+		mockServer.expect(requestTo("https://test-payment.momo.vn/v2/gateway/api/create"))
+				.andRespond(withSuccess("""
+						{"resultCode":0,"qrCodeUrl":"000201010212-MOMO-QR","payUrl":"https://pay.momo.vn/order/1"}
+						""", MediaType.APPLICATION_JSON));
+
+		Map<String, Object> payment = service.createPayment("MOMO", "LM-1-ABC", "LM-1", 120000, 7);
+
+		assertEquals("000201010212-MOMO-QR", payment.get("qrPayload"));
+		assertEquals("https://pay.momo.vn/order/1", payment.get("checkoutUrl"));
+		assertEquals("", payment.get("qrImageUrl"));
+		mockServer.verify();
+	}
+
+	@Test
+	void usesZaloPayQrCodeAndOrderUrlSeparately() {
+		mockServer.expect(requestTo("https://sb-openapi.zalopay.vn/v2/create"))
+				.andRespond(withSuccess("""
+						{"return_code":1,"return_message":"Success","qr_code":"ZALOPAY-QR-PAYLOAD","order_url":"https://q.zalopay.vn/order/2"}
+						""", MediaType.APPLICATION_JSON));
+
+		Map<String, Object> payment = service.createPayment("ZALOPAY", "260101_1_ABC", "LM-1", 150000, 7);
+
+		assertEquals("ZALOPAY-QR-PAYLOAD", payment.get("qrPayload"));
+		assertEquals("https://q.zalopay.vn/order/2", payment.get("checkoutUrl"));
+		assertEquals("", payment.get("qrImageUrl"));
+		mockServer.verify();
+	}
+
+	@Test
+	void treatsQrPaymentUrlAsPayloadNotAsImage() {
+		mockServer.expect(requestTo("https://test-payment.momo.vn/v2/gateway/api/create"))
+				.andRespond(withSuccess("""
+						{"resultCode":0,"qrCodeUrl":"https://qr.example/pay?token=abc","payUrl":"https://pay.momo.vn/order/2"}
+						""", MediaType.APPLICATION_JSON));
+
+		Map<String, Object> payment = service.createPayment("MOMO", "LM-1-URL", "LM-1", 120000, 7);
+
+		assertEquals("https://qr.example/pay?token=abc", payment.get("qrPayload"));
+		assertEquals("", payment.get("qrImageUrl"));
+		mockServer.verify();
+	}
+
+	@Test
+	void rejectsHtmlAsQrPayloadAndFallsBackToCheckoutUrl() {
+		mockServer.expect(requestTo("https://test-payment.momo.vn/v2/gateway/api/create"))
+				.andRespond(withSuccess("""
+						{"resultCode":0,"qrCodeUrl":"<html><body>payment page</body></html>","payUrl":"https://pay.momo.vn/order/3"}
+						""", MediaType.APPLICATION_JSON));
+
+		Map<String, Object> payment = service.createPayment("MOMO", "LM-1-DEF", "LM-1", 120000, 7);
+
+		assertEquals("https://pay.momo.vn/order/3", payment.get("qrPayload"));
+		assertEquals("https://pay.momo.vn/order/3", payment.get("checkoutUrl"));
+		assertEquals("", payment.get("qrImageUrl"));
+		assertTrue(!payment.get("qrPayload").toString().contains("<html"));
+		mockServer.verify();
+	}
+
+	@Test
+	void rejectsHtmlWhenNoCheckoutUrlIsAvailable() {
+		mockServer.expect(requestTo("https://test-payment.momo.vn/v2/gateway/api/create"))
+				.andRespond(withSuccess("""
+						{"resultCode":0,"qrCodeUrl":"<html><body>payment page</body></html>","payUrl":""}
+						""", MediaType.APPLICATION_JSON));
+
+		assertThrows(ApiException.class,
+				() -> service.createPayment("MOMO", "LM-1-GHI", "LM-1", 120000, 7));
+		mockServer.verify();
+	}
 
 	@Test
 	void createsExpectedHmacSha256Signature() {

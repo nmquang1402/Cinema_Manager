@@ -1,5 +1,6 @@
 package com.cinema.management.booking;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
@@ -49,6 +50,7 @@ public class PaymentProviderService {
 
 	public PaymentProviderService(
 			ObjectMapper objectMapper,
+			RestClient.Builder restClientBuilder,
 			@Value("${app.payment.public-base-url:http://localhost:8080}") String publicBaseUrl,
 			@Value("${app.payment.momo.partner-code:}") String momoPartnerCode,
 			@Value("${app.payment.momo.access-key:}") String momoAccessKey,
@@ -56,7 +58,7 @@ public class PaymentProviderService {
 			@Value("${app.payment.zalopay.app-id:}") String zalopayAppId,
 			@Value("${app.payment.zalopay.key1:}") String zalopayKey1,
 			@Value("${app.payment.zalopay.key2:}") String zalopayKey2) {
-		this.restClient = RestClient.create();
+		this.restClient = restClientBuilder.build();
 		this.objectMapper = objectMapper;
 		this.publicBaseUrl = trimTrailingSlash(publicBaseUrl);
 		this.momoPartnerCode = momoPartnerCode;
@@ -163,15 +165,11 @@ public class PaymentProviderService {
 		if (number(response.get("resultCode")) != 0) {
 			throw providerError("MoMo", response.get("message"));
 		}
-		String qrCodeUrl = text(response.get("qrCodeUrl"));
-		String checkoutUrl = text(response.get("payUrl"));
-		if (qrCodeUrl.isBlank() && checkoutUrl.isBlank()) {
-			throw new ApiException(HttpStatus.BAD_GATEWAY, "MoMo không trả về mã QR hoặc đường dẫn thanh toán");
-		}
-		return Map.of(
-				"qrCodeUrl", qrCodeUrl,
-				"checkoutUrl", checkoutUrl,
-				"displayUrl", qrCodeUrl.isBlank() ? checkoutUrl : qrCodeUrl);
+		return normalizePaymentResponse(
+				text(response.get("qrCodeUrl")),
+				firstText(response.get("qrImageUrl"), response.get("qr_image_url")),
+				text(response.get("payUrl")),
+				"MoMo");
 	}
 
 	private Map<String, Object> createZaloPayPayment(
@@ -202,11 +200,81 @@ public class PaymentProviderService {
 		if (number(response.get("return_code")) != 1) {
 			throw providerError("ZaloPay", response.get("return_message"));
 		}
-		String checkoutUrl = text(response.get("order_url"));
-		if (checkoutUrl.isBlank()) {
-			throw new ApiException(HttpStatus.BAD_GATEWAY, "ZaloPay không trả về đường dẫn thanh toán");
+		return normalizePaymentResponse(
+				text(response.get("qr_code")),
+				text(response.get("qr_image_url")),
+				text(response.get("order_url")),
+				"ZaloPay");
+	}
+
+	private Map<String, Object> normalizePaymentResponse(
+			String qrValue, String imageValue, String checkoutValue, String provider) {
+		String checkoutUrl = isPaymentUrl(checkoutValue) ? checkoutValue.trim() : "";
+		String qrImageUrl = isImageUrl(imageValue) ? imageValue.trim() : "";
+		String qrPayload = "";
+
+		if (isImageData(qrValue)) {
+			qrImageUrl = qrValue.trim();
+		} else if (!isHtmlDocument(qrValue)) {
+			qrPayload = qrValue.trim();
 		}
-		return Map.of("qrCodeUrl", "", "checkoutUrl", checkoutUrl, "displayUrl", checkoutUrl);
+		if (qrPayload.isBlank() && qrImageUrl.isBlank() && !checkoutUrl.isBlank()) {
+			qrPayload = checkoutUrl;
+		}
+		if (qrPayload.isBlank() && qrImageUrl.isBlank()) {
+			throw new ApiException(HttpStatus.BAD_GATEWAY,
+					provider + " không trả về mã QR hoặc đường dẫn thanh toán hợp lệ");
+		}
+		return Map.of(
+				"qrPayload", qrPayload,
+				"qrImageUrl", qrImageUrl,
+				"checkoutUrl", checkoutUrl);
+	}
+
+	private static boolean isHtmlDocument(String value) {
+		String trimmed = value == null ? "" : value.stripLeading();
+		return trimmed.startsWith("<") && trimmed.indexOf('>') > 1;
+	}
+
+	private static boolean isPaymentUrl(String value) {
+		if (value == null || value.isBlank() || isHtmlDocument(value)) {
+			return false;
+		}
+		try {
+			URI uri = URI.create(value.trim());
+			String scheme = uri.getScheme();
+			return scheme != null
+					&& java.util.Set.of("http", "https", "momo", "zalopay")
+							.contains(scheme.toLowerCase(java.util.Locale.ROOT))
+					&& !uri.getSchemeSpecificPart().isBlank();
+		} catch (IllegalArgumentException exception) {
+			return false;
+		}
+	}
+
+	private static boolean isImageUrl(String value) {
+		if (value == null || value.isBlank()) {
+			return false;
+		}
+		if (isImageData(value)) {
+			return true;
+		}
+		try {
+			URI uri = URI.create(value.trim());
+			return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+					&& uri.getHost() != null;
+		} catch (IllegalArgumentException exception) {
+			return false;
+		}
+	}
+
+	private static boolean isImageData(String value) {
+		return value != null && value.startsWith("data:image/");
+	}
+
+	private static String firstText(Object first, Object second) {
+		String value = text(first);
+		return value.isBlank() ? text(second) : value;
 	}
 
 	/**

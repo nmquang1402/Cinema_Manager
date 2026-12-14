@@ -311,19 +311,20 @@ public class BookingService {
 				provider, code, booking.get("booking_code") == null ? "LM-" + bookingId
 						: booking.get("booking_code").toString(),
 				amount, userId);
-		String displayUrl = providerResponse.get("displayUrl").toString();
+		String qrPayload = providerResponse.get("qrPayload").toString();
 		jdbcTemplate.update("""
 				UPDATE payment_transactions
 				SET qr_code_url = ?, checkout_url = ?, qr_image_url = ?
 				WHERE id = ?
 				""",
-				displayUrl,
+				qrPayload,
 				providerResponse.get("checkoutUrl"),
-				providerResponse.get("qrCodeUrl"),
+				providerResponse.get("qrImageUrl"),
 				paymentId);
 		Map<String, Object> result = paymentById(paymentId);
+		result.put("qr_payload", qrPayload);
 		result.put("checkout_url", providerResponse.get("checkoutUrl"));
-		result.put("qr_image_url", providerResponse.get("qrCodeUrl"));
+		result.put("qr_image_url", providerResponse.get("qrImageUrl"));
 		return result;
 	}
 
@@ -794,6 +795,7 @@ public class BookingService {
 		return one("""
 				SELECT id, booking_id, ticket_pass_id, provider, transaction_type,
 					provider_transaction_code, amount_vnd, status, qr_code_url,
+					qr_code_url AS qr_payload,
 					checkout_url, qr_image_url, created_at
 				FROM payment_transactions WHERE id = ?
 				""", paymentId, "Không tìm thấy giao dịch");
