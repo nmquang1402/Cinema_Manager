@@ -1,5 +1,7 @@
 package com.cinema.management.auth;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
@@ -35,15 +37,21 @@ public class AuthController {
 	private final AuthService authService;
 	private final AuthenticationManager authenticationManager;
 	private final SecurityContextRepository securityContextRepository;
+	private final SessionExpiryService sessionExpiryService;
+	private final Clock clock;
 	private final SecurityContextLogoutHandler logoutHandler = new SecurityContextLogoutHandler();
 
 	public AuthController(
 			AuthService authService,
 			AuthenticationManager authenticationManager,
-			SecurityContextRepository securityContextRepository) {
+			SecurityContextRepository securityContextRepository,
+			SessionExpiryService sessionExpiryService,
+			Clock clock) {
 		this.authService = authService;
 		this.authenticationManager = authenticationManager;
 		this.securityContextRepository = securityContextRepository;
+		this.sessionExpiryService = sessionExpiryService;
+		this.clock = clock;
 	}
 
 	@GetMapping("/csrf")
@@ -68,8 +76,12 @@ public class AuthController {
 			SecurityContext context = SecurityContextHolder.createEmptyContext();
 			context.setAuthentication(authentication);
 			SecurityContextHolder.setContext(context);
-			httpRequest.getSession(true);
+			Instant authenticatedAt = clock.instant();
+			var session = httpRequest.getSession(true);
 			httpRequest.changeSessionId();
+			session.setAttribute(
+					SessionExpiryFilter.SESSION_EXPIRY_ATTRIBUTE,
+					sessionExpiryService.expirationFor(authenticatedAt));
 			securityContextRepository.saveContext(context, httpRequest, httpResponse);
 			AppUser user = (AppUser) authentication.getPrincipal();
 			return ResponseEntity.ok(authService.toResponse(user));

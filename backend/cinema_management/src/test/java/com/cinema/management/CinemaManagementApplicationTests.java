@@ -1,13 +1,18 @@
 package com.cinema.management;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +23,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.cinema.management.auth.SessionExpiryFilter;
 import com.cinema.management.cinema.CinemaManagementService;
 import com.cinema.management.catalog.MovieCatalogService;
 
@@ -118,6 +124,11 @@ class CinemaManagementApplicationTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.fullName").value("Cinema Guest"))
 				.andReturn().getRequest().getSession(false);
+
+		Instant expiry = (Instant) session.getAttribute(SessionExpiryFilter.SESSION_EXPIRY_ATTRIBUTE);
+		assertNotNull(expiry);
+		assertEquals(LocalTime.MIDNIGHT, expiry.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalTime());
+		assertTrue(expiry.isAfter(Instant.now()));
 
 		mockMvc.perform(get("/api/auth/me").session(session))
 				.andExpect(status().isOk())

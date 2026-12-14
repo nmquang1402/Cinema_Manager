@@ -2,6 +2,7 @@ package com.cinema.management.config;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,6 +20,8 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+
+import com.cinema.management.auth.SessionExpiryFilter;
 import com.cinema.management.user.UserRepository;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -29,6 +32,11 @@ public class SecurityConfig {
 	@Bean
 	PasswordEncoder passwordEncoder() {
 		return new BCryptPasswordEncoder();
+	}
+
+	@Bean
+	Clock sessionClock() {
+		return Clock.systemUTC();
 	}
 
 	@Bean
@@ -53,7 +61,8 @@ public class SecurityConfig {
 	SecurityFilterChain securityFilterChain(
 			HttpSecurity http,
 			SecurityContextRepository securityContextRepository,
-			UserRepository userRepository) throws Exception {
+			UserRepository userRepository,
+			Clock sessionClock) throws Exception {
 		CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
 		CsrfTokenRequestAttributeHandler csrfRequestHandler = new CsrfTokenRequestAttributeHandler();
 		http
@@ -80,6 +89,7 @@ public class SecurityConfig {
 				.formLogin(form -> form.disable())
 				.httpBasic(basic -> basic.disable());
 		http.addFilterBefore(new UserStatusFilter(userRepository), AuthorizationFilter.class);
+		http.addFilterBefore(new SessionExpiryFilter(sessionClock), UserStatusFilter.class);
 		return http.build();
 	}
 
