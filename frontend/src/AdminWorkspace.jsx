@@ -32,6 +32,22 @@ const sections = [
   ['reports', 'Báo cáo'],
 ]
 
+const accountRoles = [
+  ['ALL', 'Tất cả'],
+  ['CUSTOMER', 'Khách hàng'],
+  ['STAFF', 'Nhân viên'],
+  ['ADMIN', 'Quản trị viên'],
+]
+
+const accountRoleLabels = Object.fromEntries(accountRoles.filter(([role]) => role !== 'ALL'))
+
+function localizedAccountRoles(roles) {
+  return String(roles || '')
+    .split(',')
+    .map((role) => accountRoleLabels[role.trim()] || role.trim())
+    .filter(Boolean)
+}
+
 function splitNames(value) {
   return value.split(',').map((item) => item.trim()).filter(Boolean)
 }
@@ -148,6 +164,7 @@ export default function AdminWorkspace() {
   const [roomSeats, setRoomSeats] = useState([])
   const [showtimeToCancel, setShowtimeToCancel] = useState(null)
   const [showtimeFilters, setShowtimeFilters] = useState({ date: '', cinemaId: '', movieId: '', status: '' })
+  const [accountRole, setAccountRole] = useState('ALL')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -176,6 +193,14 @@ export default function AdminWorkspace() {
     return groups
   }, {})
 
+  async function loadUsers(role = accountRole, query = search) {
+    const params = new URLSearchParams()
+    if (role !== 'ALL') params.set('role', role)
+    if (query.trim()) params.set('query', query.trim())
+    const queryString = params.toString()
+    setUsers(await apiRequest(`/api/admin/users${queryString ? `?${queryString}` : ''}`))
+  }
+
   async function loadSection(section = tab) {
     setError('')
     if (section === 'movies') setMovies(await apiRequest('/api/admin/movies'))
@@ -197,7 +222,7 @@ export default function AdminWorkspace() {
       setAuditoriums(nextRooms)
       setShowtimes(nextShowtimes)
     }
-    if (section === 'accounts') setUsers(await apiRequest('/api/admin/users'))
+    if (section === 'accounts') await loadUsers()
     if (section === 'staff') {
       const [nextStaff, nextCinemas] = await Promise.all([
         apiRequest('/api/admin/staff'),
@@ -361,6 +386,11 @@ export default function AdminWorkspace() {
       method: 'PATCH',
       body: JSON.stringify({ locked: user.status !== 'LOCKED' }),
     }), user.status === 'LOCKED' ? 'Đã mở khóa tài khoản.' : 'Đã khóa tài khoản.')
+  }
+
+  async function filterAccountsByRole(role) {
+    setAccountRole(role)
+    await perform(() => loadUsers(role), '', false)
   }
 
   async function submitStaff(event) {
@@ -621,17 +651,40 @@ export default function AdminWorkspace() {
       {tab === 'accounts' && (
         <section className="panel">
           <div className="panel-heading"><div><p className="eyebrow">PHÂN QUYỀN</p><h2>Tài khoản</h2></div></div>
-          <form className="inline-form" onSubmit={(event) => { event.preventDefault(); perform(async () => setUsers(await apiRequest(`/api/admin/users?${new URLSearchParams({ query: search })}`)), '', false) }}>
+          <div className="workspace-tabs" role="group" aria-label="Lọc theo loại tài khoản">
+            {accountRoles.map(([role, label]) => (
+              <button
+                className={accountRole === role ? 'active' : ''}
+                key={role}
+                type="button"
+                aria-pressed={accountRole === role}
+                onClick={() => filterAccountsByRole(role)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <form className="inline-form" onSubmit={(event) => { event.preventDefault(); perform(() => loadUsers(), '', false) }}>
             <label className="field">Tìm theo tên, email hoặc số điện thoại<input value={search} onChange={(event) => setSearch(event.target.value)} /></label>
             <button className="submit-button compact" type="submit" disabled={busy}>Tìm</button>
           </form>
           <div className="record-list">
-            {users.map((user) => (
-              <article className="record-card" key={user.id}>
-                <div><strong>{user.full_name}</strong><p>{user.email} · {user.phone || 'Chưa có số điện thoại'} · {(user.roles || '').replaceAll(',', ', ')}</p><p>{user.status} · {formatDateTime(user.created_at)}</p></div>
-                <button className={`secondary-button${user.status === 'ACTIVE' ? ' danger-button' : ''}`} type="button" disabled={busy} onClick={() => toggleAccount(user)}>{user.status === 'LOCKED' ? 'Mở khóa' : 'Khóa tài khoản'}</button>
-              </article>
-            ))}
+            {users.map((user) => {
+              const roles = localizedAccountRoles(user.roles)
+              return (
+                <article className="record-card" key={user.id}>
+                  <div>
+                    <strong>{user.full_name}</strong>
+                    <p>{user.email} · {user.phone || 'Chưa có số điện thoại'}</p>
+                    <p aria-label={`Vai trò: ${roles.join(', ')}`}>
+                      Vai trò: {roles.join(' · ') || 'Chưa phân quyền'}
+                    </p>
+                    <p>{user.status} · {formatDateTime(user.created_at)}</p>
+                  </div>
+                  <button className={`secondary-button${user.status === 'ACTIVE' ? ' danger-button' : ''}`} type="button" disabled={busy} onClick={() => toggleAccount(user)}>{user.status === 'LOCKED' ? 'Mở khóa' : 'Khóa tài khoản'}</button>
+                </article>
+              )
+            })}
             {users.length === 0 && <p className="empty-state">Không tìm thấy tài khoản.</p>}
           </div>
         </section>
