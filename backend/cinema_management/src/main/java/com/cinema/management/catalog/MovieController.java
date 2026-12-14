@@ -42,6 +42,27 @@ public class MovieController {
 		return movieCatalogService.getMovie(movieId);
 	}
 
+	@GetMapping("/api/customer/movies/favorites")
+	public List<Map<String, Object>> favorites(@AuthenticationPrincipal AppUser user) {
+		return movieCatalogService.favorites(user.getId());
+	}
+
+	@PostMapping("/api/customer/movies/{movieId}/favorite")
+	public ResponseEntity<Void> addFavorite(
+			@AuthenticationPrincipal AppUser user,
+			@PathVariable long movieId) {
+		movieCatalogService.addFavorite(user.getId(), movieId);
+		return ResponseEntity.noContent().build();
+	}
+
+	@DeleteMapping("/api/customer/movies/{movieId}/favorite")
+	public ResponseEntity<Void> removeFavorite(
+			@AuthenticationPrincipal AppUser user,
+			@PathVariable long movieId) {
+		movieCatalogService.removeFavorite(user.getId(), movieId);
+		return ResponseEntity.noContent().build();
+	}
+
 	@PostMapping("/api/customer/movies/{movieId}/view")
 	public ResponseEntity<Void> recordView(
 			@AuthenticationPrincipal AppUser user,
