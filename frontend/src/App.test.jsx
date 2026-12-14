@@ -9,6 +9,10 @@ vi.mock('./api.js', async (importOriginal) => {
   return { ...actual, apiRequest: vi.fn() }
 })
 
+vi.mock('./AdminWorkspace.jsx', () => ({ default: () => <div data-testid="admin-workspace" /> }))
+vi.mock('./CustomerWorkspace.jsx', () => ({ default: () => <div data-testid="customer-workspace" /> }))
+vi.mock('./StaffWorkspace.jsx', () => ({ default: () => <div data-testid="staff-workspace" /> }))
+
 describe('customer payment route', () => {
   beforeEach(() => {
     apiRequest.mockReset()
@@ -46,6 +50,7 @@ describe('customer payment route', () => {
     expect(apiRequest).toHaveBeenCalledWith('/api/customer/payments/93')
     expect(apiRequest.mock.calls.some(([path]) => path.endsWith('/payments') && path.includes('/bookings/')))
       .toBe(false)
+    expect(screen.getAllByRole('contentinfo')).toHaveLength(1)
   })
 
   it('rejects payment routes for users without the customer role', async () => {
@@ -74,5 +79,45 @@ describe('customer payment route', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/đường dẫn thanh toán không hợp lệ/i)
     expect(apiRequest).not.toHaveBeenCalledWith('/api/customer/bookings/NaN')
+  })
+})
+
+describe('shared footer', () => {
+  beforeEach(() => {
+    apiRequest.mockReset()
+    window.history.replaceState({}, '', '/login')
+    apiRequest.mockResolvedValue({ id: 7, roles: ['CUSTOMER'], fullName: 'Test Customer' })
+  })
+
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState({}, '', '/')
+  })
+
+  it('renders the shared footer on authentication pages', async () => {
+    render(<App />)
+
+    expect(await screen.findByText('© 2026 Lotte Cinema')).toBeInTheDocument()
+    expect(screen.getAllByRole('contentinfo')).toHaveLength(1)
+  })
+
+  it('renders the shared footer on role dashboards', async () => {
+    window.history.replaceState({}, '', '/admin')
+    apiRequest.mockResolvedValue({ id: 8, roles: ['ADMIN'], fullName: 'Admin User' })
+
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Bảng điều khiển quản trị' })).toBeInTheDocument()
+    expect(screen.getAllByRole('contentinfo')).toHaveLength(1)
+  })
+
+  it('keeps the footer visible while a role dashboard is loading', () => {
+    window.history.replaceState({}, '', '/customer')
+    apiRequest.mockReturnValue(new Promise(() => {}))
+
+    render(<App />)
+
+    expect(screen.getByText('Đang tải tài khoản…')).toBeInTheDocument()
+    expect(screen.getAllByRole('contentinfo')).toHaveLength(1)
   })
 })

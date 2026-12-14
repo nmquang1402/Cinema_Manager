@@ -552,12 +552,13 @@ function AuthPage({ mode }) {
   }
 
   return (
-    <main className="auth-page">
-      <a className="brand auth-brand" href="/">
-        <span className="brand-mark" aria-hidden="true">L</span>
-        <span>Lotte <small>CINEMA</small></span>
-      </a>
-      <section className="auth-card">
+    <>
+      <main className="auth-page">
+        <a className="brand auth-brand" href="/">
+          <span className="brand-mark" aria-hidden="true">L</span>
+          <span>Lotte <small>CINEMA</small></span>
+        </a>
+        <section className="auth-card">
         <p className="eyebrow">{isRegister ? 'THÀNH VIÊN Lotte' : isReset ? 'KHÔI PHỤC TÀI KHOẢN' : 'CHÀO MỪNG TRỞ LẠI'}</p>
         <h1>{isRegister ? 'Tạo tài khoản' : isReset ? 'Đặt lại mật khẩu' : 'Đăng nhập'}</h1>
         <p className="auth-intro">
@@ -599,8 +600,10 @@ function AuthPage({ mode }) {
         )}
         {!isRegister && !isReset && <p className="auth-switch"><a href="/reset-password">Quên mật khẩu?</a></p>}
         <a className="back-home" href="/">← Trở về trang chủ</a>
-      </section>
-    </main>
+        </section>
+      </main>
+      <SiteFooter />
+    </>
   )
 }
 
@@ -619,7 +622,14 @@ function Dashboard({ user, role, onLogout }) {
     else if (!hasRole) window.location.replace(homeForUser(user))
   }, [hasRole, user])
 
-  if (!user || !hasRole) return <main className="dashboard-loading">Đang mở không gian tài khoản…</main>
+  if (!user || !hasRole) {
+    return (
+      <>
+        <main className="dashboard-loading">Đang mở không gian tài khoản…</main>
+        <SiteFooter />
+      </>
+    )
+  }
   const Workspace = role === 'CUSTOMER'
     ? CustomerWorkspace
     : role === 'STAFF'
@@ -627,22 +637,25 @@ function Dashboard({ user, role, onLogout }) {
       : AdminWorkspace
 
   return (
-    <div className="dashboard-shell">
-      <header className="dashboard-header">
-        <a className="brand" href="/"><span className="brand-mark" aria-hidden="true">L</span><span>Lotte <small>CINEMA</small></span></a>
-        <div className="dashboard-user">
-          <div><strong>{user.fullName}</strong><span>{roleLabels[role]}</span></div>
-          <button className="text-button" type="button" onClick={onLogout}>Đăng xuất</button>
-        </div>
-      </header>
-      <main className="dashboard-main">
-        <p className="eyebrow">Lotte · {roleLabels[role].toLocaleUpperCase('vi-VN')}</p>
-        <h1>{title}</h1>
-        <p className="dashboard-subtitle">{subtitle}</p>
-        <Workspace />
-        <a className="back-home dashboard-back" href="/">← Về trang chủ</a>
-      </main>
-    </div>
+    <>
+      <div className="dashboard-shell">
+        <header className="dashboard-header">
+          <a className="brand" href="/"><span className="brand-mark" aria-hidden="true">L</span><span>Lotte <small>CINEMA</small></span></a>
+          <div className="dashboard-user">
+            <div><strong>{user.fullName}</strong><span>{roleLabels[role]}</span></div>
+            <button className="text-button" type="button" onClick={onLogout}>Đăng xuất</button>
+          </div>
+        </header>
+        <main className="dashboard-main">
+          <p className="eyebrow">Lotte · {roleLabels[role].toLocaleUpperCase('vi-VN')}</p>
+          <h1>{title}</h1>
+          <p className="dashboard-subtitle">{subtitle}</p>
+          <Workspace />
+          <a className="back-home dashboard-back" href="/">← Về trang chủ</a>
+        </main>
+      </div>
+      <SiteFooter />
+    </>
   )
 }
 
@@ -685,10 +698,20 @@ export default function App() {
     return <AuthPage key={path} mode={path.slice(1)} />
   }
   if (!authLoaded && (path === '/customer' || path === '/staff' || path === '/admin' || movieRoute || paymentRoute)) {
-    return <main className="dashboard-loading">Đang tải tài khoản…</main>
+    return (
+      <>
+        <main className="dashboard-loading">Đang tải tài khoản…</main>
+        <SiteFooter />
+      </>
+    )
   }
   if (isStaffOrAdmin && (path === '/' || movieRoute)) {
-    return <main className="dashboard-loading">Đang chuyển đến không gian tài khoản…</main>
+    return (
+      <>
+        <main className="dashboard-loading">Đang chuyển đến không gian tài khoản…</main>
+        <SiteFooter />
+      </>
+    )
   }
   if (path === '/customer' || path === '/staff' || path === '/admin') {
     const role = path.slice(1).toUpperCase()
@@ -697,10 +720,13 @@ export default function App() {
   if (paymentRoute) {
     if (!user?.roles?.includes('CUSTOMER')) {
       return (
-        <main className="payment-page">
-          <p className="form-message error-message" role="alert">Trang thanh toán chỉ dành cho khách hàng đã đăng nhập.</p>
-          <a className="secondary-button button-link" href="/login">Đăng nhập</a>
-        </main>
+        <>
+          <main className="payment-page">
+            <p className="form-message error-message" role="alert">Trang thanh toán chỉ dành cho khách hàng đã đăng nhập.</p>
+            <a className="secondary-button button-link" href="/login">Đăng nhập</a>
+          </main>
+          <SiteFooter />
+        </>
       )
     }
     const params = new URLSearchParams(window.location.search)
@@ -708,9 +734,12 @@ export default function App() {
     const paymentId = positiveRouteId(params.get('paymentId'))
     if (!bookingId || !paymentId) {
       return (
-        <main className="payment-page">
-          <p className="form-message error-message" role="alert">Đường dẫn thanh toán không hợp lệ.</p>
-        </main>
+        <>
+          <main className="payment-page">
+            <p className="form-message error-message" role="alert">Đường dẫn thanh toán không hợp lệ.</p>
+          </main>
+          <SiteFooter />
+        </>
       )
     }
     return <CustomerPaymentPage bookingId={bookingId} paymentId={paymentId} user={user} onLogout={logout} />
