@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +25,9 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.cinema.management.admin.AdminManagementService;
+import com.cinema.management.auth.AuthDtos.RegisterRequest;
+import com.cinema.management.auth.AuthService;
 import com.cinema.management.auth.SessionExpiryFilter;
 import com.cinema.management.cinema.CinemaManagementService;
 import com.cinema.management.catalog.MovieCatalogService;
@@ -40,6 +45,12 @@ class CinemaManagementApplicationTests {
 
 	@Autowired
 	private CinemaManagementService cinemaManagementService;
+
+	@Autowired
+	private AuthService authService;
+
+	@Autowired
+	private AdminManagementService adminManagementService;
 
 	@Autowired
 	private MovieCatalogService movieCatalogService;
@@ -238,6 +249,44 @@ class CinemaManagementApplicationTests {
 		jdbcTemplate.update("UPDATE users SET status = 'LOCKED' WHERE email = ?", "locked@example.com");
 		mockMvc.perform(get("/api/customer/movies").session(session))
 				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void roleFilteredAccountsRetainEveryAssignedRole() {
+		jdbcTemplate.execute("""
+				CREATE TABLE IF NOT EXISTS cinemas (
+					id BIGINT PRIMARY KEY, name VARCHAR(150)
+				)
+				""");
+		jdbcTemplate.execute("""
+				CREATE TABLE IF NOT EXISTS staff_profiles (
+					user_id BIGINT PRIMARY KEY, staff_code VARCHAR(32), cinema_id BIGINT
+				)
+				""");
+		var user = authService.register(new RegisterRequest(
+				"Multi-role Guest", "multi-role@example.com", null, "safe-password-123"));
+		long staffRoleId = jdbcTemplate.queryForObject(
+				"SELECT id FROM roles WHERE role_code = 'STAFF'", Long.class);
+		jdbcTemplate.update(
+				"INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", user.id(), staffRoleId);
+
+		for (String role : List.of("CUSTOMER", "STAFF")) {
+			Map<String, Object> account = adminManagementService.users(null, role, null).stream()
+					.filter(result -> "multi-role@example.com".equals(
+							result.entrySet().stream()
+									.filter(entry -> entry.getKey().equalsIgnoreCase("email"))
+									.map(Map.Entry::getValue)
+									.findFirst()
+									.orElse(null)))
+					.findFirst()
+					.orElseThrow();
+			Object assignedRoles = account.entrySet().stream()
+					.filter(entry -> entry.getKey().equalsIgnoreCase("roles"))
+					.map(Map.Entry::getValue)
+					.findFirst()
+					.orElseThrow();
+			assertEquals("CUSTOMER,STAFF", assignedRoles);
+		}
 	}
 
 	@Test

@@ -57,7 +57,13 @@ public class AdminManagementService {
 			args.add(pattern);
 		}
 		if (role != null && !role.isBlank()) {
-			sql.append(" AND r.role_code = ?");
+			sql.append("""
+					 AND EXISTS (
+						SELECT 1 FROM user_roles filtered_ur
+						JOIN roles filtered_role ON filtered_role.id = filtered_ur.role_id
+						WHERE filtered_ur.user_id = u.id AND filtered_role.role_code = ?
+					 )
+					""");
 			args.add(role.trim().toUpperCase(Locale.ROOT));
 		}
 		if (status != null && !status.isBlank()) {
