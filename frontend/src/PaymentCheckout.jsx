@@ -1,37 +1,74 @@
 import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { apiRequest, errorMessage, formatMoney } from './api.js'
+import { getPaymentPresentation } from './paymentPresentation.js'
+import PaymentProviderOptions from './PaymentProviderOptions.jsx'
 
-const providers = [
-  ['MOMO', 'MoMo'],
-  ['ZALOPAY', 'ZaloPay'],
-]
-
-export default function PaymentCheckout({ booking, onPaid, onClose }) {
+export default function PaymentCheckout({
+  booking,
+  paymentId,
+  onPaid,
+  navigateToPayment,
+}) {
   const [payment, setPayment] = useState(null)
   const [qrDataUrl, setQrDataUrl] = useState('')
-  const [busyProvider, setBusyProvider] = useState('')
   const [error, setError] = useState('')
+  const [qrError, setQrError] = useState('')
   const [pollError, setPollError] = useState('')
+  const [loading, setLoading] = useState(true)
   const onPaidRef = useRef(onPaid)
+  const notifiedPaymentId = useRef(null)
+  const presentation = getPaymentPresentation(payment || {})
 
   useEffect(() => {
     onPaidRef.current = onPaid
   }, [onPaid])
 
   useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError('')
+    setPayment(null)
+    apiRequest(`/api/customer/payments/${paymentId}`)
+      .then((result) => {
+        if (String(result.booking_id) !== String(booking.id)) {
+          setError('Giao dịch không thuộc đơn đặt vé này.')
+          return
+        }
+        if (!active) return
+        setPayment(result)
+        if (result.status === 'SUCCESS' && notifiedPaymentId.current !== result.id) {
+          notifiedPaymentId.current = result.id
+          onPaidRef.current?.()
+        }
+      })
+      .catch((requestError) => {
+        if (active) setError(errorMessage(requestError))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [booking.id, paymentId])
+
+  useEffect(() => {
     if (!payment || payment.status !== 'PENDING') return undefined
     let active = true
-    let notified = false
     const timer = window.setInterval(async () => {
       try {
         const status = await apiRequest(`/api/customer/payments/${payment.id}`)
         if (!active) return
+        if (String(status.booking_id) !== String(booking.id)) {
+          setError('Giao dịch không thuộc đơn đặt vé này.')
+          return
+        }
         setPayment((current) => ({ ...current, ...status }))
         setPollError('')
-        if (status.status === 'SUCCESS' && !notified) {
-          notified = true
-          onPaidRef.current()
+        if (status.status === 'SUCCESS' && notifiedPaymentId.current !== status.id) {
+          notifiedPaymentId.current = status.id
+          onPaidRef.current?.()
         }
       } catch (requestError) {
         if (active) setPollError(errorMessage(requestError))
@@ -41,52 +78,38 @@ export default function PaymentCheckout({ booking, onPaid, onClose }) {
       active = false
       window.clearInterval(timer)
     }
-  }, [payment?.id, payment?.status])
-
-  async function startPayment(provider) {
-    setBusyProvider(provider)
-    setError('')
-    setPollError('')
-    setQrDataUrl('')
-    try {
-      const result = await apiRequest(`/api/customer/bookings/${booking.id}/payments`, {
-        method: 'POST',
-        body: JSON.stringify({ provider }),
-      })
-      setPayment(result)
-    } catch (requestError) {
-      setError(errorMessage(requestError))
-    } finally {
-      setBusyProvider('')
-    }
-  }
-
-  const providerName = providers.find(([code]) => code === payment?.provider)?.[1] || payment?.provider
-  const isMomo = payment?.provider === 'MOMO'
-  const qrPayload = payment?.qr_image_url || (isMomo ? payment?.qr_code_url : '')
-  const checkoutUrl = payment?.checkout_url || (!isMomo ? payment?.qr_code_url : '')
+  }, [booking.id, payment?.id, payment?.status])
 
   useEffect(() => {
     let active = true
-    if (!qrPayload) {
-      setQrDataUrl('')
-      return undefined
+    setQrDataUrl('')
+    setQrError('')
+    if (presentation.qrImageUrl) {
+      setQrDataUrl(presentation.qrImageUrl)
+      return () => {
+        active = false
+      }
     }
-    if (qrPayload.startsWith('data:image/')) {
-      setQrDataUrl(qrPayload)
-      return undefined
-    }
-    QRCode.toDataURL(qrPayload, { width: 260, margin: 2 })
+    if (!presentation.qrPayload) return undefined
+    QRCode.toDataURL(presentation.qrPayload, { width: 260, margin: 2 })
       .then((dataUrl) => {
         if (active) setQrDataUrl(dataUrl)
       })
       .catch(() => {
-        if (active) setQrDataUrl('')
+        if (active) setQrError('Không thể tạo mã QR. Hãy dùng liên kết thanh toán bên dưới.')
       })
     return () => {
       active = false
     }
-  }, [qrPayload])
+  }, [presentation.qrImageUrl, presentation.qrPayload])
+
+  const providerName = payment?.provider === 'MOMO'
+    ? 'MoMo'
+    : payment?.provider === 'ZALOPAY'
+      ? 'ZaloPay'
+      : payment?.provider || 'nhà cung cấp'
+  const hasQr = Boolean(presentation.qrImageUrl || presentation.qrPayload)
+  const hasCheckout = Boolean(presentation.checkoutUrl)
 
   return (
     <section className="payment-checkout" aria-label="Thanh toán đơn đặt vé">
@@ -95,26 +118,10 @@ export default function PaymentCheckout({ booking, onPaid, onClose }) {
           <strong>Thanh toán đơn {booking.booking_code}</strong>
           <p>{formatMoney(booking.total_amount_vnd)} · Thời hạn giữ ghế 10 phút</p>
         </div>
-        {onClose && <button className="link-button" type="button" onClick={onClose}>Đóng</button>}
       </div>
-      {!payment && (
-        <div className="payment-provider-options">
-          <span>Chọn phương thức thanh toán sandbox:</span>
-          {providers.map(([code, label]) => (
-            <button
-              className="secondary-button"
-              key={code}
-              type="button"
-              disabled={Boolean(busyProvider)}
-              onClick={() => startPayment(code)}
-            >
-              {busyProvider === code ? `Đang kết nối ${label}…` : label}
-            </button>
-          ))}
-        </div>
-      )}
+      {loading && <p className="empty-state">Đang tải giao dịch thanh toán…</p>}
       {error && <p className="form-message error-message" role="alert">{error}</p>}
-      {payment && (
+      {payment && !error && (
         <div className="payment-provider-content">
           <p className="helper-text">
             Thanh toán qua {providerName} sandbox · Trạng thái: {payment.status === 'SUCCESS'
@@ -126,9 +133,15 @@ export default function PaymentCheckout({ booking, onPaid, onClose }) {
           {qrDataUrl && (
             <img className="payment-qr-image" src={qrDataUrl} alt={`Mã QR thanh toán ${providerName}`} />
           )}
-          {checkoutUrl && (
-            <a className="submit-button compact button-link" href={checkoutUrl} target="_blank" rel="noreferrer">
-              {qrPayload ? `Mở ứng dụng ${providerName}` : `Mở trang ${providerName} để quét QR`}
+          {qrError && <p className="form-message error-message" role="alert">{qrError}</p>}
+          {!hasQr && !hasCheckout && (
+            <p className="form-message error-message" role="alert">
+              Nhà cung cấp không trả về mã QR hoặc đường dẫn thanh toán hợp lệ.
+            </p>
+          )}
+          {hasCheckout && (
+            <a className="submit-button compact button-link" href={presentation.checkoutUrl} target="_blank" rel="noreferrer">
+              {hasQr ? `Mở ứng dụng ${providerName}` : `Mở trang ${providerName} để thanh toán`}
             </a>
           )}
           {payment.status === 'PENDING' && <p className="helper-text">Trang sẽ tự cập nhật khi nhà cung cấp xác nhận giao dịch.</p>}
@@ -137,13 +150,11 @@ export default function PaymentCheckout({ booking, onPaid, onClose }) {
           {payment.status === 'CANCELLED' && <p className="form-message error-message" role="alert">Giao dịch đã bị hủy hoặc đơn đã hết hạn.</p>}
           {pollError && <p className="form-message error-message" role="alert">Không kiểm tra được trạng thái: {pollError}</p>}
           {payment.status === 'FAILED' && (
-            <div className="payment-provider-options">
-              {providers.map(([code, label]) => (
-                <button className="secondary-button" key={code} type="button" disabled={Boolean(busyProvider)} onClick={() => startPayment(code)}>
-                  {busyProvider === code ? `Đang kết nối ${label}…` : `Thử lại với ${label}`}
-                </button>
-              ))}
-            </div>
+            <PaymentProviderOptions
+              booking={booking}
+              retry
+              navigateToPayment={navigateToPayment}
+            />
           )}
         </div>
       )}

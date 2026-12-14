@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import AdminWorkspace from './AdminWorkspace.jsx'
 import CustomerWorkspace from './CustomerWorkspace.jsx'
 import PaymentCheckout from './PaymentCheckout.jsx'
+import PaymentProviderOptions from './PaymentProviderOptions.jsx'
 import StaffWorkspace from './StaffWorkspace.jsx'
 import { apiRequest, errorMessage, formatDateTime, formatMoney } from './api.js'
 
@@ -314,17 +315,6 @@ function MovieDetailPage({ movieId, user, onLogout }) {
     }
   }
 
-  async function bookingPaymentSucceeded() {
-    setError('')
-    try {
-      setSeats(await apiRequest(`/api/customer/showtimes/${showtimeId}/seats`))
-      setMessage(`Thanh toán sandbox thành công. Mã đơn ${activeBooking.booking_code}; vé đã được phát hành.`)
-      setActiveBooking(null)
-    } catch (requestError) {
-      setError(errorMessage(requestError))
-    }
-  }
-
   return (
     <>
       <Header user={user} onLogout={onLogout} />
@@ -400,9 +390,8 @@ function MovieDetailPage({ movieId, user, onLogout }) {
                 {showtimes.length === 0 && <p className="empty-state">Chưa có suất chiếu phù hợp. Hãy chọn ngày khác hoặc quay lại sau.</p>}
               </div>
               {activeBooking && (
-                <PaymentCheckout
+                <PaymentProviderOptions
                   booking={activeBooking}
-                  onPaid={bookingPaymentSucceeded}
                   onClose={() => setActiveBooking(null)}
                 />
               )}
@@ -452,6 +441,45 @@ function MovieDetailPage({ movieId, user, onLogout }) {
             </section>
           </>
         )}
+      </main>
+      <SiteFooter />
+    </>
+  )
+}
+
+function positiveRouteId(value) {
+  if (!/^[1-9]\d*$/.test(value || '')) return null
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) ? parsed : null
+}
+
+function CustomerPaymentPage({ bookingId, paymentId, user, onLogout }) {
+  const [booking, setBooking] = useState(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    apiRequest(`/api/customer/bookings/${bookingId}`, { signal: controller.signal })
+      .then((result) => {
+        if (String(result.id) !== String(bookingId)) {
+          throw new Error('Đơn đặt vé không khớp với đường dẫn thanh toán.')
+        }
+        setBooking(result)
+      })
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') setError(errorMessage(requestError))
+      })
+    return () => controller.abort()
+  }, [bookingId])
+
+  return (
+    <>
+      <Header user={user} onLogout={onLogout} />
+      <main className="payment-page">
+        <a className="back-home" href="/customer">← Trở về tài khoản khách hàng</a>
+        {error && <p className="form-message error-message" role="alert">{error}</p>}
+        {!error && !booking && <p className="empty-state">Đang tải đơn đặt vé…</p>}
+        {booking && <PaymentCheckout booking={booking} paymentId={paymentId} />}
       </main>
       <SiteFooter />
     </>
@@ -624,6 +652,7 @@ export default function App() {
   const [authError, setAuthError] = useState('')
   const path = window.location.pathname.replace(/\/+$/, '') || '/'
   const movieRoute = path.match(/^\/movies\/(\d+)$/)
+  const paymentRoute = path === '/customer/payment'
   const isStaffOrAdmin = user?.roles?.some((role) => role === 'STAFF' || role === 'ADMIN')
 
   useEffect(() => {
@@ -655,7 +684,7 @@ export default function App() {
   if (path === '/login' || path === '/register' || path === '/reset-password') {
     return <AuthPage key={path} mode={path.slice(1)} />
   }
-  if (!authLoaded && (path === '/customer' || path === '/staff' || path === '/admin' || movieRoute)) {
+  if (!authLoaded && (path === '/customer' || path === '/staff' || path === '/admin' || movieRoute || paymentRoute)) {
     return <main className="dashboard-loading">Đang tải tài khoản…</main>
   }
   if (isStaffOrAdmin && (path === '/' || movieRoute)) {
@@ -664,6 +693,27 @@ export default function App() {
   if (path === '/customer' || path === '/staff' || path === '/admin') {
     const role = path.slice(1).toUpperCase()
     return <Dashboard user={user} role={role} onLogout={logout} />
+  }
+  if (paymentRoute) {
+    if (!user?.roles?.includes('CUSTOMER')) {
+      return (
+        <main className="payment-page">
+          <p className="form-message error-message" role="alert">Trang thanh toán chỉ dành cho khách hàng đã đăng nhập.</p>
+          <a className="secondary-button button-link" href="/login">Đăng nhập</a>
+        </main>
+      )
+    }
+    const params = new URLSearchParams(window.location.search)
+    const bookingId = positiveRouteId(params.get('bookingId'))
+    const paymentId = positiveRouteId(params.get('paymentId'))
+    if (!bookingId || !paymentId) {
+      return (
+        <main className="payment-page">
+          <p className="form-message error-message" role="alert">Đường dẫn thanh toán không hợp lệ.</p>
+        </main>
+      )
+    }
+    return <CustomerPaymentPage bookingId={bookingId} paymentId={paymentId} user={user} onLogout={logout} />
   }
   if (movieRoute) {
     return <MovieDetailPage movieId={movieRoute[1]} user={user} onLogout={logout} />

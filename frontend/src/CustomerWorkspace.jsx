@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiRequest, errorMessage, formatDateTime, formatMoney } from './api.js'
-import PaymentCheckout from './PaymentCheckout.jsx'
+import PaymentProviderOptions from './PaymentProviderOptions.jsx'
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
@@ -13,7 +13,11 @@ function SectionMessage({ error, message }) {
   )
 }
 
-export default function CustomerWorkspace({ initialTab = 'booking', showBooking = true }) {
+export default function CustomerWorkspace({
+  initialTab = 'booking',
+  showBooking = true,
+  navigateToPayment,
+}) {
   const [tab, setTab] = useState(initialTab === 'booking' && !showBooking ? 'bookings' : initialTab)
   const [movies, setMovies] = useState([])
   const [showtimes, setShowtimes] = useState([])
@@ -147,16 +151,6 @@ export default function CustomerWorkspace({ initialTab = 'booking', showBooking 
       setMessage(`Đã giữ ghế. Mã đặt vé: ${booking.booking_code}. Vui lòng thanh toán trong 10 phút.`)
       await Promise.all([loadAccountData(), apiRequest(`/api/customer/showtimes/${showtimeId}/seats`).then(setSeats)])
     })
-  }
-
-  async function bookingPaymentSucceeded() {
-    try {
-      await loadAccountData()
-      setMessage('Thanh toán sandbox thành công. Vé đã được phát hành.')
-      setPayingBookingId(null)
-    } catch (requestError) {
-      setError(errorMessage(requestError))
-    }
   }
 
   async function cancelBooking(bookingId) {
@@ -309,10 +303,10 @@ export default function CustomerWorkspace({ initialTab = 'booking', showBooking 
                   </div>
                 )}
                 {booking.status === 'PENDING' && String(payingBookingId) === String(booking.id) && (
-                  <PaymentCheckout
+                  <PaymentProviderOptions
                     booking={booking}
-                    onPaid={bookingPaymentSucceeded}
                     onClose={() => setPayingBookingId(null)}
+                    navigateToPayment={navigateToPayment}
                   />
                 )}
               </article>

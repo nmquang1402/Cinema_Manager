@@ -1,0 +1,90 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import PaymentCheckout from './PaymentCheckout.jsx'
+import { apiRequest } from './api.js'
+
+vi.mock('./api.js', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, apiRequest: vi.fn() }
+})
+
+vi.mock('qrcode', () => ({
+  default: { toDataURL: vi.fn(async () => 'data:image/png;base64,generated') },
+}))
+
+describe('PaymentCheckout', () => {
+  const booking = { id: 17, booking_code: 'LM-17', total_amount_vnd: 120000 }
+  const navigateToPayment = vi.fn()
+
+  beforeEach(() => {
+    navigateToPayment.mockReset()
+  })
+
+  afterEach(cleanup)
+
+  it('loads the selected payment without creating another transaction', async () => {
+    apiRequest.mockResolvedValue({
+      id: 93,
+      booking_id: 17,
+      provider: 'MOMO',
+      status: 'PENDING',
+      qr_payload: '000201010212-PAYMENT-QR',
+      checkout_url: 'https://pay.example/order/93',
+    })
+
+    render(<PaymentCheckout booking={booking} paymentId={93} />)
+
+    expect(await screen.findByRole('img', { name: 'Mã QR thanh toán MoMo' }))
+      .toHaveAttribute('src', 'data:image/png;base64,generated')
+    expect(screen.getByRole('link', { name: 'Mở ứng dụng MoMo' }))
+      .toHaveAttribute('href', 'https://pay.example/order/93')
+    expect(apiRequest).toHaveBeenCalledWith('/api/customer/payments/93')
+    expect(apiRequest).not.toHaveBeenCalledWith(
+      '/api/customer/bookings/17/payments',
+      expect.anything(),
+    )
+  })
+
+  it('retries a failed payment with the chosen provider and replaces the payment route ID', async () => {
+    apiRequest.mockImplementation(async (path) => {
+      if (path === '/api/customer/payments/93') {
+        return { id: 93, booking_id: 17, provider: 'MOMO', status: 'FAILED' }
+      }
+      if (path === '/api/customer/bookings/17/payments') return { id: 94 }
+      throw new Error(`Unexpected API request: ${path}`)
+    })
+
+    render(
+      <PaymentCheckout
+        booking={booking}
+        paymentId={93}
+        navigateToPayment={navigateToPayment}
+      />,
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Thử lại với ZaloPay' }))
+
+    await waitFor(() => {
+      expect(apiRequest).toHaveBeenCalledWith('/api/customer/bookings/17/payments', {
+        method: 'POST',
+        body: JSON.stringify({ provider: 'ZALOPAY' }),
+      })
+    })
+    expect(navigateToPayment).toHaveBeenCalledWith('/customer/payment?bookingId=17&paymentId=94')
+  })
+
+  it('shows an explicit error when the payment belongs to a different booking', async () => {
+    apiRequest.mockResolvedValue({
+      id: 93,
+      booking_id: 18,
+      provider: 'MOMO',
+      status: 'PENDING',
+      qr_payload: '000201010212-PAYMENT-QR',
+    })
+
+    render(<PaymentCheckout booking={booking} paymentId={93} />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/không thuộc đơn đặt vé/i)
+  })
+})
