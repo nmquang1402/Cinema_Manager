@@ -600,15 +600,16 @@ public class BookingService {
 				WHERE status = 'PENDING' AND expires_at <= UTC_TIMESTAMP()
 				""");
 		jdbcTemplate.update("""
-				UPDATE payment_transactions pt
-				JOIN bookings b ON b.id = pt.booking_id
-				SET pt.status = 'CANCELLED'
-				WHERE pt.status = 'PENDING' AND b.status = 'EXPIRED'
+				UPDATE payment_transactions
+				SET status = 'CANCELLED'
+				WHERE status = 'PENDING'
+					AND booking_id IN (SELECT id FROM bookings WHERE status = 'EXPIRED')
 				""");
 		jdbcTemplate.update("""
 				UPDATE showtime_seats
 				SET status = 'AVAILABLE', active_booking_id = NULL, hold_expires_at = NULL
-				WHERE status = 'HELD' AND hold_expires_at <= UTC_TIMESTAMP()
+				WHERE status = 'HELD'
+					AND active_booking_id IN (SELECT id FROM bookings WHERE status = 'EXPIRED')
 				""");
 	}
 
