@@ -24,14 +24,12 @@ export default function CustomerWorkspace({
   const [seats, setSeats] = useState([])
   const [bookings, setBookings] = useState([])
   const [tickets, setTickets] = useState([])
-  const [passes, setPasses] = useState([])
-  const [recommendations, setRecommendations] = useState([])
+  const [favorites, setFavorites] = useState([])
   const [movieId, setMovieId] = useState(new URLSearchParams(window.location.search).get('movieId') || '')
   const [showtimeId, setShowtimeId] = useState('')
   const [date, setDate] = useState(today())
   const [selectedSeatIds, setSelectedSeatIds] = useState([])
   const [payingBookingId, setPayingBookingId] = useState(null)
-  const [passPrice, setPassPrice] = useState('100000')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -45,27 +43,23 @@ export default function CustomerWorkspace({
       ['booking', 'Đặt vé'],
       ['bookings', 'Đơn đặt vé'],
       ['tickets', 'Vé của tôi'],
-      ['market', 'Chợ vé'],
-      ['recommendations', 'Gợi ý phim'],
+      ['favorites', 'Phim đã lưu'],
     ]
     : [
       ['bookings', 'Đơn đặt vé'],
       ['tickets', 'Vé của tôi'],
-      ['market', 'Chợ vé'],
-      ['recommendations', 'Gợi ý phim'],
+      ['favorites', 'Phim đã lưu'],
     ]
 
   async function loadAccountData() {
-    const [nextBookings, nextTickets, nextPasses, nextRecommendations] = await Promise.all([
+    const [nextBookings, nextTickets, nextFavorites] = await Promise.all([
       apiRequest('/api/customer/bookings'),
       apiRequest('/api/customer/tickets'),
-      apiRequest('/api/customer/ticket-passes'),
-      apiRequest('/api/customer/movies/recommendations'),
+      apiRequest('/api/customer/movies/favorites'),
     ])
     setBookings(nextBookings)
     setTickets(nextTickets)
-    setPasses(nextPasses)
-    setRecommendations(nextRecommendations)
+    setFavorites(nextFavorites)
   }
 
   useEffect(() => {
@@ -161,32 +155,22 @@ export default function CustomerWorkspace({
     })
   }
 
-  async function listTicket(ticketId) {
+  async function toggleFavorite(movie) {
+    const isFavorite = favorites.some((item) => String(item.id) === String(movie.id))
     await runAction(async () => {
-      await apiRequest(`/api/customer/tickets/${ticketId}/pass`, {
-        method: 'POST',
-        body: JSON.stringify({ askingPriceVnd: Number(passPrice) }),
+      await apiRequest(`/api/customer/movies/${movie.id}/favorite`, {
+        method: isFavorite ? 'DELETE' : 'POST',
       })
-      await loadAccountData()
-      setMessage('Đã đăng bán vé trên chợ chuyển nhượng.')
-    })
+      setFavorites((current) => (
+        isFavorite
+          ? current.filter((item) => String(item.id) !== String(movie.id))
+          : [...current, movie]
+      ))
+    }, isFavorite ? 'Đã bỏ lưu phim.' : 'Đã lưu phim.')
   }
 
-  async function purchasePass(passId) {
-    await runAction(async () => {
-      const payment = await apiRequest(`/api/customer/ticket-passes/${passId}/purchase`, { method: 'POST' })
-      await apiRequest(`/api/customer/payments/${payment.id}/simulate`, {
-        method: 'POST',
-        body: JSON.stringify({ success: true }),
-      })
-      await loadAccountData()
-      setMessage('Mua vé chuyển nhượng thành công.')
-    })
-  }
-
-  async function recordMovieView(id) {
+  function selectMovie(id) {
     setMovieId(String(id))
-    await runAction(() => apiRequest(`/api/customer/movies/${id}/view`, { method: 'POST' }))
   }
 
   return (
@@ -208,7 +192,7 @@ export default function CustomerWorkspace({
             </div>
             <label className="field">
               Phim
-              <select value={movieId} onChange={(event) => recordMovieView(event.target.value)}>
+              <select value={movieId} onChange={(event) => selectMovie(event.target.value)}>
                 {movies.map((movie) => <option key={movie.id} value={movie.id}>{movie.title} · {movie.status}</option>)}
               </select>
             </label>
@@ -220,6 +204,14 @@ export default function CustomerWorkspace({
                   <p>{selectedMovie.genres || 'Chưa phân loại'} · {selectedMovie.duration_minutes} phút</p>
                   <p>{selectedMovie.synopsis}</p>
                 </div>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => toggleFavorite(selectedMovie)}
+                >
+                  {favorites.some((item) => String(item.id) === String(selectedMovie.id)) ? 'Bỏ lưu' : 'Lưu phim'}
+                </button>
               </div>
             )}
             <label className="field">
@@ -319,21 +311,14 @@ export default function CustomerWorkspace({
       {tab === 'tickets' && (
         <section className="panel">
           <div className="panel-heading"><div><p className="eyebrow">MÃ VÉ</p><h2>Vé của tôi</h2></div></div>
-          <label className="field pass-price-field">
-            Giá đăng bán (VND)
-            <input type="number" min="1" value={passPrice} onChange={(event) => setPassPrice(event.target.value)} />
-          </label>
           <div className="record-list">
             {tickets.map((ticket) => (
               <article className="record-card" key={ticket.ticket_id}>
                 <div>
                   <strong>{ticket.movie_title} · {ticket.seat_code}</strong>
                   <p>{ticket.ticket_code} · {ticket.cinema_name} · {formatDateTime(ticket.starts_at)}</p>
-                  <p>Trạng thái: {ticket.ticket_status}{ticket.pass_status ? ` · Pass: ${ticket.pass_status}` : ''}</p>
+                  <p>Trạng thái: {ticket.ticket_status}</p>
                 </div>
-                {ticket.ticket_status === 'BOOKED' && !ticket.pass_status && (
-                  <button className="secondary-button" type="button" disabled={busy} onClick={() => listTicket(ticket.ticket_id)}>Đăng bán vé</button>
-                )}
               </article>
             ))}
             {tickets.length === 0 && <p className="empty-state">Vé đã thanh toán sẽ xuất hiện tại đây.</p>}
@@ -341,41 +326,25 @@ export default function CustomerWorkspace({
         </section>
       )}
 
-      {tab === 'market' && (
+      {tab === 'favorites' && (
         <section className="panel">
-          <div className="panel-heading"><div><p className="eyebrow">CHUYỂN NHƯỢNG VÉ</p><h2>Vé đang mở bán</h2></div></div>
-          <div className="record-list">
-            {passes.map((pass) => (
-              <article className="record-card" key={pass.id}>
-                <div>
-                  <strong>{pass.movie_title} · {pass.seat_code}</strong>
-                  <p>{pass.cinema_name} · {pass.auditorium_name} · {formatDateTime(pass.starts_at)}</p>
-                  <p>Người bán: {pass.seller_name} · {formatMoney(pass.asking_price_vnd)}</p>
-                </div>
-                <button className="submit-button compact" type="button" disabled={busy} onClick={() => purchasePass(pass.id)}>Mua & thanh toán demo</button>
-              </article>
-            ))}
-            {passes.length === 0 && <p className="empty-state">Hiện chưa có vé nào được đăng bán.</p>}
-          </div>
-        </section>
-      )}
-
-      {tab === 'recommendations' && (
-        <section className="panel">
-          <div className="panel-heading"><div><p className="eyebrow">DÀNH CHO BẠN</p><h2>Gợi ý phim</h2></div></div>
+          <div className="panel-heading"><div><p className="eyebrow">DANH SÁCH CỦA BẠN</p><h2>Phim đã lưu</h2></div></div>
           <div className="movie-grid">
-            {recommendations.map((movie) => (
+            {favorites.map((movie) => (
               <article className="movie-card" key={movie.id}>
                 {movie.poster_url && <img className="movie-poster" src={movie.poster_url} alt={`Áp phích ${movie.title}`} />}
                 <div className="movie-copy">
                   <span className="movie-status">{movie.status}</span>
                   <h3>{movie.title}</h3>
-                  <p>{movie.genres || 'Gợi ý phổ biến'} · {movie.duration_minutes} phút</p>
-                  <button className="secondary-button" type="button" onClick={() => { setTab('booking'); recordMovieView(movie.id) }}>Xem lịch chiếu</button>
+                  <p>{movie.genres || 'Chưa phân loại'} · {movie.duration_minutes} phút</p>
+                  <div className="movie-actions">
+                    <a className="secondary-button button-link" href={`/movies/${movie.id}`}>Xem chi tiết</a>
+                    <button className="secondary-button" type="button" disabled={busy} onClick={() => toggleFavorite(movie)}>Bỏ lưu</button>
+                  </div>
                 </div>
               </article>
             ))}
-            {recommendations.length === 0 && <p className="empty-state">Chưa có gợi ý mới. Hãy xem hoặc đặt vé để cá nhân hóa gợi ý.</p>}
+            {favorites.length === 0 && <p className="empty-state">Bạn chưa lưu phim nào.</p>}
           </div>
         </section>
       )}

@@ -121,13 +121,6 @@ public final class CinemaDtos {
 			String provider) {
 	}
 
-	public record TicketPassRequest(
-			@NotNull
-			@Positive
-			@Min(1)
-			Long askingPriceVnd) {
-	}
-
 	public record StaffRequest(
 			@NotBlank
 			@Size(max = 100)

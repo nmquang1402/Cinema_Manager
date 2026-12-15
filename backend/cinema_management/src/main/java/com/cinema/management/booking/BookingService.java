@@ -24,7 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.cinema.management.common.ApiException;
 import com.cinema.management.common.CinemaDtos.BookingRequest;
-import com.cinema.management.common.CinemaDtos.TicketPassRequest;
 
 @Service
 public class BookingService {
@@ -194,7 +193,7 @@ public class BookingService {
 		return jdbcTemplate.queryForList("""
 				SELECT t.id AS ticket_id, t.ticket_code, t.status AS ticket_status,
 					m.title AS movie_title, st.starts_at, c.name AS cinema_name,
-					a.name AS auditorium_name, s.seat_code, tp.status AS pass_status
+					a.name AS auditorium_name, s.seat_code
 				FROM tickets t
 				JOIN booking_seats bs ON bs.id = t.booking_seat_id
 				JOIN showtime_seats ss ON ss.id = bs.showtime_seat_id
@@ -203,7 +202,6 @@ public class BookingService {
 				JOIN auditoriums a ON a.id = st.auditorium_id
 				JOIN cinemas c ON c.id = a.cinema_id
 				JOIN seats s ON s.id = ss.seat_id
-				LEFT JOIN ticket_passes tp ON tp.ticket_id = t.id AND tp.status = 'LISTED'
 				WHERE t.current_owner_id = ?
 				ORDER BY st.starts_at DESC, t.id DESC
 				""", userId);
@@ -416,7 +414,7 @@ public class BookingService {
 					"Mô phỏng thanh toán đã bị tắt trong môi trường này");
 		}
 		Map<String, Object> payment = one("""
-				SELECT id, booking_id, ticket_pass_id, amount_vnd, status, transaction_type, provider
+				SELECT id, booking_id, amount_vnd, status, transaction_type, provider
 				FROM payment_transactions WHERE id = ? FOR UPDATE
 				""", paymentId, "Không tìm thấy giao dịch");
 		if (!"PENDING".equals(payment.get("status")) || !"PAYMENT".equals(payment.get("transaction_type"))) {
@@ -426,171 +424,30 @@ public class BookingService {
 			throw new ApiException(HttpStatus.CONFLICT, "Không thể mô phỏng giao dịch của cổng thanh toán");
 		}
 		Object bookingId = payment.get("booking_id");
-		Object passId = payment.get("ticket_pass_id");
-		if (bookingId != null) {
-			Map<String, Object> booking = one("""
-					SELECT id, status, expires_at, user_id
-					FROM bookings WHERE id = ? FOR UPDATE
-					""", bookingId, "Không tìm thấy đơn đặt vé");
-			if (((Number) booking.get("user_id")).longValue() != userId) {
-				throw forbidden("Bạn không có quyền thanh toán đơn này");
-			}
-			if (!"PENDING".equals(booking.get("status"))
-					|| booking.get("expires_at") == null
-					|| !localTime(booking.get("expires_at")).isAfter(now())) {
-				jdbcTemplate.update("UPDATE payment_transactions SET status = 'CANCELLED' WHERE id = ?", paymentId);
-				expireBookingAndReleaseSeats(((Number) bookingId).longValue());
-				return paymentById(paymentId);
-			}
-			if (!success) {
-				jdbcTemplate.update("UPDATE payment_transactions SET status = 'FAILED' WHERE id = ?", paymentId);
-				return paymentById(paymentId);
-			}
-			jdbcTemplate.update("UPDATE payment_transactions SET status = 'SUCCESS' WHERE id = ?", paymentId);
-			issueBookingTickets(((Number) bookingId).longValue());
+		if (bookingId == null) {
+			throw new ApiException(HttpStatus.CONFLICT, "Chỉ hỗ trợ thanh toán đơn đặt vé");
+		}
+		Map<String, Object> booking = one("""
+				SELECT id, status, expires_at, user_id
+				FROM bookings WHERE id = ? FOR UPDATE
+				""", bookingId, "Không tìm thấy đơn đặt vé");
+		if (((Number) booking.get("user_id")).longValue() != userId) {
+			throw forbidden("Bạn không có quyền thanh toán đơn này");
+		}
+		if (!"PENDING".equals(booking.get("status"))
+				|| booking.get("expires_at") == null
+				|| !localTime(booking.get("expires_at")).isAfter(now())) {
+			jdbcTemplate.update("UPDATE payment_transactions SET status = 'CANCELLED' WHERE id = ?", paymentId);
+			expireBookingAndReleaseSeats(((Number) bookingId).longValue());
 			return paymentById(paymentId);
-		}
-
-		Map<String, Object> pass = one("""
-				SELECT tp.id, tp.ticket_id, tp.seller_id, tp.buyer_id, tp.asking_price_vnd, tp.status,
-					t.current_owner_id, st.starts_at
-				FROM ticket_passes tp
-				JOIN tickets t ON t.id = tp.ticket_id
-				JOIN booking_seats bs ON bs.id = t.booking_seat_id
-				JOIN showtime_seats ss ON ss.id = bs.showtime_seat_id
-				JOIN showtimes st ON st.id = ss.showtime_id
-				WHERE tp.id = ? FOR UPDATE
-				""", passId, "Không tìm thấy vé chuyển nhượng");
-		if (pass.get("buyer_id") == null || ((Number) pass.get("buyer_id")).longValue() != userId) {
-			throw forbidden("Bạn không có quyền thanh toán vé chuyển nhượng này");
-		}
-		if (!"LISTED".equals(pass.get("status")) || !localTime(pass.get("starts_at")).isAfter(now())) {
-			throw new ApiException(HttpStatus.CONFLICT, "Vé chuyển nhượng không còn khả dụng");
 		}
 		if (!success) {
 			jdbcTemplate.update("UPDATE payment_transactions SET status = 'FAILED' WHERE id = ?", paymentId);
-			jdbcTemplate.update("UPDATE ticket_passes SET buyer_id = NULL WHERE id = ?", passId);
 			return paymentById(paymentId);
 		}
 		jdbcTemplate.update("UPDATE payment_transactions SET status = 'SUCCESS' WHERE id = ?", paymentId);
-		jdbcTemplate.update("""
-				UPDATE tickets SET current_owner_id = ?, status = 'BOOKED' WHERE id = ?
-				""", userId, pass.get("ticket_id"));
-		jdbcTemplate.update("""
-				UPDATE ticket_passes
-				SET status = 'COMPLETED', seller_refund_vnd = asking_price_vnd, completed_at = UTC_TIMESTAMP()
-				WHERE id = ?
-				""", passId);
-		jdbcTemplate.update("""
-				UPDATE showtime_seats ss
-				JOIN booking_seats bs ON bs.showtime_seat_id = ss.id
-				JOIN tickets t ON t.booking_seat_id = bs.id
-				SET ss.status = 'BOOKED'
-				WHERE t.id = ?
-				""", pass.get("ticket_id"));
-		jdbcTemplate.update("""
-				INSERT INTO payment_transactions
-					(ticket_pass_id, related_transaction_id, provider, transaction_type,
-					 provider_transaction_code, amount_vnd, status)
-				VALUES (?, ?, 'OTHER', 'PAYOUT', ?, ?, 'SUCCESS')
-				""", passId, paymentId,
-				"SIM-PAYOUT-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
-				pass.get("asking_price_vnd"));
+		issueBookingTickets(((Number) bookingId).longValue());
 		return paymentById(paymentId);
-	}
-
-	@Transactional
-	public Map<String, Object> listTicketForPass(long userId, long ticketId, TicketPassRequest request) {
-		Map<String, Object> ticket = one("""
-				SELECT t.id, t.status, t.current_owner_id, ss.status AS seat_status, st.starts_at
-				FROM tickets t
-				JOIN booking_seats bs ON bs.id = t.booking_seat_id
-				JOIN showtime_seats ss ON ss.id = bs.showtime_seat_id
-				JOIN showtimes st ON st.id = ss.showtime_id
-				WHERE t.id = ? FOR UPDATE
-				""", ticketId, "Không tìm thấy vé");
-		if (((Number) ticket.get("current_owner_id")).longValue() != userId) {
-			throw forbidden("Bạn không sở hữu vé này");
-		}
-		if (!"BOOKED".equals(ticket.get("status")) || !"BOOKED".equals(ticket.get("seat_status"))
-				|| !localTime(ticket.get("starts_at")).isAfter(now())) {
-			throw new ApiException(HttpStatus.CONFLICT, "Vé không thể chuyển nhượng");
-		}
-		KeyHolder key = new GeneratedKeyHolder();
-		jdbcTemplate.update(connection -> {
-			var statement = connection.prepareStatement("""
-					INSERT INTO ticket_passes (ticket_id, seller_id, asking_price_vnd)
-					VALUES (?, ?, ?)
-					""", java.sql.Statement.RETURN_GENERATED_KEYS);
-			statement.setLong(1, ticketId);
-			statement.setLong(2, userId);
-			statement.setLong(3, request.askingPriceVnd());
-			return statement;
-		}, key);
-		jdbcTemplate.update("UPDATE tickets SET status = 'PASS_PENDING' WHERE id = ?", ticketId);
-		jdbcTemplate.update("""
-				UPDATE showtime_seats ss
-				JOIN booking_seats bs ON bs.showtime_seat_id = ss.id
-				SET ss.status = 'PASS_PENDING'
-				WHERE bs.id = (SELECT booking_seat_id FROM tickets WHERE id = ?)
-				""", ticketId);
-		return ticketPass(id(key));
-	}
-
-	public List<Map<String, Object>> ticketPasses() {
-		return jdbcTemplate.queryForList("""
-				SELECT tp.id, tp.ticket_id, tp.seller_id, u.full_name AS seller_name,
-					tp.asking_price_vnd, tp.listed_at, t.ticket_code,
-					m.title AS movie_title, st.starts_at, c.name AS cinema_name,
-					a.name AS auditorium_name, s.seat_code
-				FROM ticket_passes tp
-				JOIN users u ON u.id = tp.seller_id
-				JOIN tickets t ON t.id = tp.ticket_id
-				JOIN booking_seats bs ON bs.id = t.booking_seat_id
-				JOIN showtime_seats ss ON ss.id = bs.showtime_seat_id
-				JOIN showtimes st ON st.id = ss.showtime_id
-				JOIN movies m ON m.id = st.movie_id
-				JOIN auditoriums a ON a.id = st.auditorium_id
-				JOIN cinemas c ON c.id = a.cinema_id
-				JOIN seats s ON s.id = ss.seat_id
-				WHERE tp.status = 'LISTED' AND tp.buyer_id IS NULL AND st.starts_at > UTC_TIMESTAMP()
-				ORDER BY tp.listed_at DESC
-				""");
-	}
-
-	@Transactional
-	public Map<String, Object> purchasePass(long buyerId, long passId) {
-		Map<String, Object> pass = one("""
-				SELECT id, seller_id, buyer_id, asking_price_vnd, status
-				FROM ticket_passes WHERE id = ? FOR UPDATE
-				""", passId, "Không tìm thấy vé chuyển nhượng");
-		if (((Number) pass.get("seller_id")).longValue() == buyerId) {
-			throw new ApiException(HttpStatus.BAD_REQUEST, "Không thể mua vé do chính bạn đăng bán");
-		}
-		if (!"LISTED".equals(pass.get("status")) || pass.get("buyer_id") != null) {
-			throw new ApiException(HttpStatus.CONFLICT, "Vé này đã được mua hoặc không còn được đăng bán");
-		}
-		int updated = jdbcTemplate.update("""
-				UPDATE ticket_passes SET buyer_id = ?
-				WHERE id = ? AND status = 'LISTED' AND buyer_id IS NULL
-				""", buyerId, passId);
-		if (updated != 1) {
-			throw new ApiException(HttpStatus.CONFLICT, "Vé vừa được người khác mua");
-		}
-		String code = "SIM-PASS-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-		KeyHolder key = new GeneratedKeyHolder();
-		jdbcTemplate.update(connection -> {
-			var statement = connection.prepareStatement("""
-					INSERT INTO payment_transactions
-						(ticket_pass_id, provider, transaction_type, provider_transaction_code, amount_vnd, status)
-					VALUES (?, 'OTHER', 'PAYMENT', ?, ?, 'PENDING')
-					""", java.sql.Statement.RETURN_GENERATED_KEYS);
-			statement.setLong(1, passId);
-			statement.setString(2, code);
-			statement.setLong(3, ((Number) pass.get("asking_price_vnd")).longValue());
-			return statement;
-		}, key);
-		return paymentById(id(key));
 	}
 
 	public List<Map<String, Object>> searchTickets(long staffUserId, String query) {
@@ -737,33 +594,6 @@ public class BookingService {
 	}
 
 	@Transactional
-	public void cancelPass(long userId, long passId) {
-		Map<String, Object> pass = one(
-				"SELECT id, ticket_id, seller_id, status FROM ticket_passes WHERE id = ? FOR UPDATE",
-				passId, "Không tìm thấy vé chuyển nhượng");
-		if (((Number) pass.get("seller_id")).longValue() != userId) {
-			throw forbidden("Bạn không sở hữu lượt đăng bán này");
-		}
-		if (!"LISTED".equals(pass.get("status"))) {
-			throw new ApiException(HttpStatus.CONFLICT, "Không thể hủy lượt đăng bán đã hoàn tất");
-		}
-		if (jdbcTemplate.queryForObject("""
-				SELECT COUNT(*) FROM payment_transactions
-				WHERE ticket_pass_id = ? AND transaction_type = 'PAYMENT' AND status = 'PENDING'
-				""", Integer.class, passId) > 0) {
-			throw new ApiException(HttpStatus.CONFLICT, "Người mua đang trong quá trình thanh toán");
-		}
-		jdbcTemplate.update("UPDATE ticket_passes SET status = 'CANCELLED' WHERE id = ?", passId);
-		jdbcTemplate.update("UPDATE tickets SET status = 'BOOKED' WHERE id = ?", pass.get("ticket_id"));
-		jdbcTemplate.update("""
-				UPDATE showtime_seats ss
-				JOIN booking_seats bs ON bs.showtime_seat_id = ss.id
-				SET ss.status = 'BOOKED'
-				WHERE bs.id = (SELECT booking_seat_id FROM tickets WHERE id = ?)
-				""", pass.get("ticket_id"));
-	}
-
-	@Transactional
 	public void expireHolds() {
 		jdbcTemplate.update("""
 				UPDATE bookings SET status = 'EXPIRED', expires_at = NULL
@@ -782,18 +612,9 @@ public class BookingService {
 				""");
 	}
 
-	private Map<String, Object> ticketPass(long passId) {
-		return one("""
-				SELECT tp.id, tp.ticket_id, tp.seller_id, tp.asking_price_vnd, tp.status,
-					t.ticket_code, t.status AS ticket_status
-				FROM ticket_passes tp JOIN tickets t ON t.id = tp.ticket_id
-				WHERE tp.id = ?
-				""", passId, "Không tìm thấy vé chuyển nhượng");
-	}
-
 	private Map<String, Object> paymentById(long paymentId) {
 		return one("""
-				SELECT id, booking_id, ticket_pass_id, provider, transaction_type,
+				SELECT id, booking_id, provider, transaction_type,
 					provider_transaction_code, amount_vnd, status, qr_code_url,
 					qr_code_url AS qr_payload,
 					checkout_url, qr_image_url, created_at

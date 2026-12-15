@@ -63,19 +63,6 @@ public class MovieController {
 		return ResponseEntity.noContent().build();
 	}
 
-	@PostMapping("/api/customer/movies/{movieId}/view")
-	public ResponseEntity<Void> recordView(
-			@AuthenticationPrincipal AppUser user,
-			@PathVariable long movieId) {
-		movieCatalogService.recordView(user.getId(), movieId);
-		return ResponseEntity.noContent().build();
-	}
-
-	@GetMapping("/api/customer/movies/recommendations")
-	public List<Map<String, Object>> recommendations(@AuthenticationPrincipal AppUser user) {
-		return movieCatalogService.recommendations(user.getId());
-	}
-
 	@GetMapping("/api/admin/movies")
 	public List<Map<String, Object>> adminBrowse(@RequestParam(required = false) String query) {
 		return movieCatalogService.browseAll(query);

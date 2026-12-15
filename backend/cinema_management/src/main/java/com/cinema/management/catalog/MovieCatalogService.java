@@ -147,12 +147,6 @@ public class MovieCatalogService {
 	}
 
 	@Transactional
-	public void recordView(long userId, long movieId) {
-		getMovie(movieId);
-		jdbcTemplate.update("INSERT INTO movie_views (user_id, movie_id) VALUES (?, ?)", userId, movieId);
-	}
-
-	@Transactional
 	public Map<String, Object> create(MovieRequest request) {
 		validateShowingPeriod(request);
 		KeyHolder key = new GeneratedKeyHolder();
@@ -209,51 +203,6 @@ public class MovieCatalogService {
 		jdbcTemplate.update("DELETE FROM movie_genres WHERE movie_id = ?", movieId);
 		jdbcTemplate.update("DELETE FROM movie_credits WHERE movie_id = ?", movieId);
 		jdbcTemplate.update("DELETE FROM movies WHERE id = ?", movieId);
-	}
-
-	public List<Map<String, Object>> recommendations(long userId) {
-		return jdbcTemplate.queryForList("""
-				SELECT m.id, m.title, m.synopsis, m.duration_minutes, m.release_date,
-					m.poster_url, m.trailer_url, %s AS status,
-					COUNT(DISTINCT matching.genre_id) AS matching_genres,
-					COUNT(DISTINCT popularity.id) AS booking_count
-				FROM movies m
-				LEFT JOIN movie_genres matching
-					ON matching.movie_id = m.id
-					AND matching.genre_id IN (
-						SELECT viewed_genre.genre_id
-						FROM movie_views v
-						JOIN movie_genres viewed_genre ON viewed_genre.movie_id = v.movie_id
-						WHERE v.user_id = ?
-						UNION
-						SELECT booked_genre.genre_id
-						FROM tickets t
-						JOIN booking_seats bs ON bs.id = t.booking_seat_id
-						JOIN showtime_seats ss ON ss.id = bs.showtime_seat_id
-						JOIN showtimes st ON st.id = ss.showtime_id
-						JOIN movie_genres booked_genre ON booked_genre.movie_id = st.movie_id
-						WHERE t.current_owner_id = ?
-					)
-				LEFT JOIN showtimes popular_showtime ON popular_showtime.movie_id = m.id
-				LEFT JOIN bookings popularity
-					ON popularity.showtime_id = popular_showtime.id AND popularity.status = 'BOOKED'
-				WHERE %s IN ('COMING_SOON', 'NOW_SHOWING')
-					AND NOT EXISTS (
-						SELECT 1 FROM movie_views seen
-						WHERE seen.user_id = ? AND seen.movie_id = m.id
-					)
-					AND NOT EXISTS (
-						SELECT 1
-						FROM tickets seen_ticket
-						JOIN booking_seats seen_bs ON seen_bs.id = seen_ticket.booking_seat_id
-						JOIN showtime_seats seen_ss ON seen_ss.id = seen_bs.showtime_seat_id
-						JOIN showtimes seen_st ON seen_st.id = seen_ss.showtime_id
-						WHERE seen_ticket.current_owner_id = ? AND seen_st.movie_id = m.id
-					)
-				GROUP BY m.id
-				ORDER BY matching_genres DESC, booking_count DESC, m.release_date DESC
-				LIMIT 10
-				""".formatted(movieStatusExpression(), movieStatusExpression()), userId, userId, userId, userId);
 	}
 
 	private void saveRelations(long movieId, MovieRequest request) {

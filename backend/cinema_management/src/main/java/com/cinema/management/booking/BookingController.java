@@ -20,7 +20,6 @@ import com.cinema.management.common.CinemaDtos.CheckInRequest;
 import com.cinema.management.common.CinemaDtos.PaymentRequest;
 import com.cinema.management.common.CinemaDtos.ShiftRequest;
 import com.cinema.management.common.CinemaDtos.SimulatePaymentRequest;
-import com.cinema.management.common.CinemaDtos.TicketPassRequest;
 import com.cinema.management.user.AppUser;
 
 import jakarta.validation.Valid;
@@ -89,36 +88,6 @@ public class BookingController {
 			@PathVariable long paymentId,
 			@Valid @RequestBody SimulatePaymentRequest request) {
 		return bookingService.simulatePayment(user.getId(), paymentId, request.success());
-	}
-
-	@PostMapping("/api/customer/tickets/{ticketId}/pass")
-	public ResponseEntity<Map<String, Object>> listTicketForPass(
-			@AuthenticationPrincipal AppUser user,
-			@PathVariable long ticketId,
-			@Valid @RequestBody TicketPassRequest request) {
-		return ResponseEntity.status(HttpStatus.CREATED)
-				.body(bookingService.listTicketForPass(user.getId(), ticketId, request));
-	}
-
-	@GetMapping("/api/customer/ticket-passes")
-	public List<Map<String, Object>> ticketPasses() {
-		return bookingService.ticketPasses();
-	}
-
-	@PostMapping("/api/customer/ticket-passes/{passId}/purchase")
-	public ResponseEntity<Map<String, Object>> purchasePass(
-			@AuthenticationPrincipal AppUser user,
-			@PathVariable long passId) {
-		return ResponseEntity.status(HttpStatus.CREATED)
-				.body(bookingService.purchasePass(user.getId(), passId));
-	}
-
-	@DeleteMapping("/api/customer/ticket-passes/{passId}")
-	public ResponseEntity<Void> cancelPass(
-			@AuthenticationPrincipal AppUser user,
-			@PathVariable long passId) {
-		bookingService.cancelPass(user.getId(), passId);
-		return ResponseEntity.noContent().build();
 	}
 
 	@GetMapping("/api/staff/tickets/search")

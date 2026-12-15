@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.jsx'
@@ -119,5 +119,56 @@ describe('shared footer', () => {
 
     expect(screen.getByText('Đang tải tài khoản…')).toBeInTheDocument()
     expect(screen.getAllByRole('contentinfo')).toHaveLength(1)
+  })
+})
+
+describe('customer movie favorites', () => {
+  const movie = {
+    id: 7,
+    title: 'Phim kiểm thử',
+    status: 'NOW_SHOWING',
+    duration_minutes: 120,
+    synopsis: 'Mô tả phim',
+  }
+
+  beforeEach(() => {
+    apiRequest.mockReset()
+    apiRequest.mockImplementation(async (path) => {
+      if (path === '/api/auth/me') return { id: 7, roles: ['CUSTOMER'], fullName: 'Test Customer' }
+      if (path === '/api/customer/movies') return [movie]
+      if (path === '/api/customer/movies/favorites') return []
+      if (path === '/api/customer/showtimes?movieId=7') return []
+      if (path === '/api/customer/movies/7/favorite') return null
+      throw new Error(`Unexpected API request: ${path}`)
+    })
+  })
+
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState({}, '', '/')
+  })
+
+  it('lets customers save a movie from the catalog card', async () => {
+    window.history.replaceState({}, '', '/')
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Phim kiểm thử' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lưu phim' }))
+
+    await waitFor(() => {
+      expect(apiRequest).toHaveBeenCalledWith('/api/customer/movies/7/favorite', { method: 'POST' })
+    })
+  })
+
+  it('lets customers save a movie from its detail page', async () => {
+    window.history.replaceState({}, '', '/movies/7')
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Phim kiểm thử' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Lưu phim' }))
+
+    await waitFor(() => {
+      expect(apiRequest).toHaveBeenCalledWith('/api/customer/movies/7/favorite', { method: 'POST' })
+    })
   })
 })

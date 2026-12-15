@@ -81,10 +81,13 @@ function SiteFooter() {
 
 function HomePage({ user, onLogout }) {
   const [movies, setMovies] = useState([])
+  const [favoriteIds, setFavoriteIds] = useState(new Set())
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [savingFavoriteId, setSavingFavoriteId] = useState(null)
+  const isCustomer = user?.roles?.includes('CUSTOMER')
 
   useEffect(() => {
     const targetId = window.location.hash.slice(1)
@@ -110,6 +113,42 @@ function HomePage({ user, onLogout }) {
       .finally(() => setLoading(false))
     return () => controller.abort()
   }, [query, status])
+
+  useEffect(() => {
+    if (!isCustomer) {
+      setFavoriteIds(new Set())
+      return
+    }
+    const controller = new AbortController()
+    apiRequest('/api/customer/movies/favorites', { signal: controller.signal })
+      .then((favorites) => setFavoriteIds(new Set(favorites.map((movie) => String(movie.id)))))
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') setError(errorMessage(requestError))
+      })
+    return () => controller.abort()
+  }, [isCustomer])
+
+  async function toggleFavorite(movie) {
+    const movieKey = String(movie.id)
+    const isFavorite = favoriteIds.has(movieKey)
+    setSavingFavoriteId(movieKey)
+    setError('')
+    try {
+      await apiRequest(`/api/customer/movies/${movie.id}/favorite`, {
+        method: isFavorite ? 'DELETE' : 'POST',
+      })
+      setFavoriteIds((current) => {
+        const next = new Set(current)
+        if (isFavorite) next.delete(movieKey)
+        else next.add(movieKey)
+        return next
+      })
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    } finally {
+      setSavingFavoriteId(null)
+    }
+  }
 
   return (
     <>
@@ -159,6 +198,17 @@ function HomePage({ user, onLogout }) {
                   <div className="movie-actions">
                     <a className="secondary-button button-link" href={`/movies/${movie.id}`}>Xem chi tiết</a>
                     <a className="submit-button compact button-link" href={`/movies/${movie.id}#lich-chieu`}>Mua vé</a>
+                    {isCustomer && (
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        disabled={savingFavoriteId === String(movie.id)}
+                        aria-pressed={favoriteIds.has(String(movie.id))}
+                        onClick={() => toggleFavorite(movie)}
+                      >
+                        {favoriteIds.has(String(movie.id)) ? 'Bỏ lưu' : 'Lưu phim'}
+                      </button>
+                    )}
                   </div>
                 </div>
               </article>
@@ -216,6 +266,7 @@ function MovieDetailPage({ movieId, user, onLogout }) {
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [isFavorite, setIsFavorite] = useState(false)
   const isCustomer = user?.roles?.includes('CUSTOMER')
   const selectedShowtime = showtimes.find((showtime) => String(showtime.id) === String(showtimeId))
   const selectedSeats = seats.filter((seat) => selectedSeatIds.includes(Number(seat.seat_id)))
@@ -238,6 +289,22 @@ function MovieDetailPage({ movieId, user, onLogout }) {
       .finally(() => setLoading(false))
     return () => controller.abort()
   }, [movieId])
+
+  useEffect(() => {
+    if (!isCustomer) {
+      setIsFavorite(false)
+      return
+    }
+    const controller = new AbortController()
+    apiRequest('/api/customer/movies/favorites', { signal: controller.signal })
+      .then((favorites) => {
+        setIsFavorite(favorites.some((favorite) => String(favorite.id) === String(movieId)))
+      })
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') setError(errorMessage(requestError))
+      })
+    return () => controller.abort()
+  }, [isCustomer, movieId])
 
   useEffect(() => {
     if (!movieId) return
@@ -315,6 +382,24 @@ function MovieDetailPage({ movieId, user, onLogout }) {
     }
   }
 
+  async function toggleFavorite() {
+    if (!movie || !isCustomer) return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      await apiRequest(`/api/customer/movies/${movie.id}/favorite`, {
+        method: isFavorite ? 'DELETE' : 'POST',
+      })
+      setIsFavorite((current) => !current)
+      setMessage(isFavorite ? 'Đã bỏ lưu phim.' : 'Đã lưu phim.')
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <>
       <Header user={user} onLogout={onLogout} />
@@ -340,6 +425,11 @@ function MovieDetailPage({ movieId, user, onLogout }) {
                   {movie.directors && <p>Đạo diễn: {movie.directors}</p>}
                   {movie.actors && <p>Diễn viên: {movie.actors}</p>}
                   <p className="movie-synopsis">{movie.synopsis || 'Thông tin phim đang được cập nhật.'}</p>
+                  {isCustomer && (
+                    <button className="secondary-button" type="button" disabled={busy} onClick={toggleFavorite}>
+                      {isFavorite ? 'Bỏ lưu' : 'Lưu phim'}
+                    </button>
+                  )}
                 </div>
               </div>
               <section className="trailer-section" aria-label="Trailer phim">
@@ -608,7 +698,7 @@ function AuthPage({ mode }) {
 }
 
 const dashboardTitles = {
-  CUSTOMER: ['Không gian khách hàng', 'Đặt vé, quản lý vé và xem các gợi ý dành cho bạn.'],
+  CUSTOMER: ['Không gian khách hàng', 'Đặt vé, quản lý vé và xem các phim bạn đã lưu.'],
   STAFF: ['Cổng thông tin nhân viên', 'Tra cứu vé, check-in và quản lý ca làm việc.'],
   ADMIN: ['Bảng điều khiển quản trị', 'Quản lý nội dung, rạp, lịch chiếu, tài khoản và báo cáo.'],
 }
