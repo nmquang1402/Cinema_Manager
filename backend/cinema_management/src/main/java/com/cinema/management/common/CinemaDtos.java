@@ -121,6 +121,21 @@ public final class CinemaDtos {
 			String provider) {
 	}
 
+	public record CounterSaleRequest(
+			@NotNull
+			@Positive
+			Long showtimeId,
+			@NotEmpty
+			@Size(max = 10)
+			List<@NotNull @Positive Long> seatIds,
+			@NotBlank
+			@Size(max = 100)
+			String buyerName,
+			@NotBlank
+			@Size(max = 20)
+			String buyerPhone) {
+	}
+
 	public record StaffRequest(
 			@NotBlank
 			@Size(max = 100)

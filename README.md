@@ -42,19 +42,18 @@ API dùng session cookie `JSESSIONID` và CSRF. Gọi `GET /api/auth/csrf` trư�
 
 ### Khách hàng
 
-- Phim: `GET /api/customer/movies?query=...&status=NOW_SHOWING`, `GET /api/customer/movies/{movieId}`, `POST /api/customer/movies/{movieId}/view`, `GET /api/customer/movies/recommendations`.
+- Phim: `GET /api/customer/movies?query=...&status=NOW_SHOWING`, `GET /api/customer/movies/{movieId}`, `POST /api/customer/movies/{movieId}/view`. Lưu phim yêu thích: `GET /api/customer/movies/favorites`, `POST /api/customer/movies/{movieId}/favorite`, `DELETE /api/customer/movies/{movieId}/favorite`.
 - Lịch/ghế: `GET /api/customer/showtimes?movieId=1&date=2026-12-01`, `GET /api/customer/showtimes/{showtimeId}/seats`. Thời gian tạo suất chiếu gửi theo ISO-8601 kèm offset, ví dụ `2026-12-01T19:00:00+07:00`; backend lưu UTC.
 - Đặt vé: `POST /api/customer/bookings` với `{ "showtimeId": 1, "seatIds": [1, 2] }`; `GET /api/customer/bookings`, `GET /api/customer/bookings/{id}`, `DELETE /api/customer/bookings/{id}`. Mỗi đơn giữ ghế 10 phút; tác vụ nền tự giải phóng ghế hết hạn.
 - Vé: `GET /api/customer/tickets`.
 - Thanh toán đặt vé: tạo giao dịch bằng `POST /api/customer/bookings/{bookingId}/payments` với `{ "provider": "MOMO" }` hoặc `{ "provider": "ZALOPAY" }`. Giao dịch dùng môi trường sandbox; vé chỉ được phát hành sau khi callback có chữ ký hợp lệ xác nhận thanh toán. `GET /api/customer/payments/{paymentId}` dùng để kiểm tra trạng thái.
-- Thanh toán chuyển nhượng vé vẫn mô phỏng: `POST /api/customer/payments/{paymentId}/simulate` với `{ "success": true }` hoặc `false`. Tính năng này không thu tiền thật và không gọi dịch vụ bên thứ ba.
-- Chuyển nhượng: `POST /api/customer/tickets/{ticketId}/pass` với `{ "askingPriceVnd": 80000 }`; `GET /api/customer/ticket-passes`; người mua gọi `POST /api/customer/ticket-passes/{passId}/purchase` rồi mô phỏng thanh toán qua endpoint payment ở trên. Người bán hủy bằng `DELETE /api/customer/ticket-passes/{passId}`.
 
 ### Nhân viên
 
 - Tra vé bằng mã vé, mã đặt chỗ hoặc số điện thoại: `GET /api/staff/tickets/search?query=...`.
 - Check-in một lần: `POST /api/staff/check-ins` với `{ "ticketCode": "TK-..." }`. Check-in chỉ được mở từ 30 phút trước giờ chiếu đến khi suất chiếu kết thúc.
 - Ca làm: `POST /api/staff/shifts/start` với `{ "cinemaId": 1 }`; kết thúc bằng `POST /api/staff/shifts/end`.
+- Bán vé tại quầy trong ca làm: chọn suất chiếu/ghế rồi gửi `POST /api/staff/sales` với `{ "showtimeId": 1, "seatIds": [1, 2], "buyerName": "Nguyen Van A", "buyerPhone": "0900000000" }`. Bước này chỉ giữ ghế 10 phút và tạo đơn chờ; chưa thu tiền hoặc phát hành vé. Sau đó xác nhận tiền mặt bằng `POST /api/staff/sales/{bookingId}/cash-confirmation`, hoặc tạo thanh toán QR bằng `POST /api/staff/sales/{bookingId}/payments` với `{ "provider": "MOMO" }` hay `{ "provider": "ZALOPAY" }`. Thanh toán QR chỉ hoàn tất sau callback đã xác minh; kiểm tra trạng thái bằng `GET /api/staff/sales/{bookingId}/payments/{paymentId}`. Khách mua tại quầy không cần tài khoản.
 
 ### Quản trị viên
 
@@ -66,7 +65,7 @@ API dùng session cookie `JSESSIONID` và CSRF. Gọi `GET /api/auth/csrf` trư�
 - Suất chiếu: `GET/POST /api/admin/showtimes`, `DELETE /api/admin/showtimes/{id}` để hủy. API từ chối lịch trùng trong cùng phòng; suất đã bán vé không thể bị hủy qua thao tác này.
 - Báo cáo: `GET /api/admin/reports/revenue?from=2026-11-01&to=2026-11-30`, gồm tổng doanh thu, theo ngày và theo phim. Báo cáo chỉ tính giao dịch vé rạp thành công; giao dịch chuyển nhượng demo không được tính là doanh thu rạp.
 
-Trang đăng nhập điều hướng khách hàng về trang chủ, nhân viên tới `/staff` và quản trị viên tới `/admin`. Khách hàng có thể mở `/customer` từ liên kết tên tài khoản trên trang chủ để quản lý đặt vé, vé, chợ vé và gợi ý phim. API dưới `/api/customer/**`, `/api/staff/**` và `/api/admin/**` được bảo vệ tương ứng. Tạo nhân viên bằng API quản trị sẽ tự gán STAFF và tạo hồ sơ nhân viên; tài khoản ADMIN khởi tạo/cấp role riêng trong database. Form đăng ký công khai chỉ cấp CUSTOMER.
+Trang đăng nhập điều hướng khách hàng về trang chủ, nhân viên tới `/staff` và quản trị viên tới `/admin`. Khách hàng có thể mở `/customer` từ liên kết tên tài khoản trên trang chủ để quản lý đặt vé, vé và phim yêu thích. API dưới `/api/customer/**`, `/api/staff/**` và `/api/admin/**` được bảo vệ tương ứng. Tạo nhân viên bằng API quản trị sẽ tự gán STAFF và tạo hồ sơ nhân viên; tài khoản ADMIN khởi tạo/cấp role riêng trong database. Form đăng ký công khai chỉ cấp CUSTOMER.
 Khi backend khởi động, các role chuẩn được tạo nếu chưa có; tài khoản cũ chưa được gán role sẽ được gán CUSTOMER. Các role đã gán cho tài khoản hiện hữu được giữ nguyên.
 
 Để cấp role cho tài khoản đã đăng ký, kết nối MySQL và chạy câu lệnh sau (đổi email và role code phù hợp):
@@ -83,8 +82,8 @@ Role hợp lệ là `CUSTOMER`, `STAFF` hoặc `ADMIN`. Không thêm lựa chọ
 
 Giao diện đã nối với các API nghiệp vụ:
 
-- Khách chưa đăng nhập vẫn xem/tìm phim, xem trang chi tiết phim, trailer, lịch chiếu và sơ đồ ghế. Trang chủ có bộ lọc trạng thái phim; sau đăng nhập khách hàng trở về trang chủ, còn liên kết tên tài khoản mở trang riêng để quản lý vé, chợ vé và gợi ý phim.
-- Nhân viên tra cứu vé, check-in và bắt đầu/kết thúc ca làm. Khi bắt đầu ca, nhập mã rạp được quản trị viên phân công.
+- Khách chưa đăng nhập vẫn xem/tìm phim, xem trang chi tiết phim, trailer, lịch chiếu và sơ đồ ghế. Trang chủ có bộ lọc trạng thái phim; sau đăng nhập khách hàng trở về trang chủ, còn liên kết tên tài khoản mở trang riêng để quản lý vé và phim yêu thích.
+- Nhân viên tra cứu vé, check-in, bắt đầu/kết thúc ca làm và bán vé tại quầy cho khách không có tài khoản. Khi bắt đầu ca, chọn rạp được quản trị viên phân công.
 - Quản trị viên thêm/sửa/xóa phim, tạo rạp/phòng/sơ đồ ghế/suất chiếu, xem và khóa/mở khóa tài khoản, tạo nhân viên và xem báo cáo doanh thu.
 
 Trang chủ đọc danh mục phim từ database; vì vậy khi database chưa có phim, trang sẽ hiển thị trạng thái rỗng thay vì dữ liệu giả. Quản trị viên cần tạo phim, rạp, phòng và suất chiếu trước khi khách có thể đặt vé. Phòng mới mặc định có sơ đồ 5 hàng × 6 ghế (30 ghế); có thể chỉnh kích thước khi tạo. Form phim hiện nhận URL poster/trailer; API upload tệp riêng chưa có giao diện trong bản này.
@@ -120,6 +119,14 @@ Callback không thể đến `localhost` từ sandbox bên ngoài. Giá trị m�
 Backend lấy kết nối từ `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`; Hibernate cập nhật các bảng JPA và `schema.sql` tạo các bảng nghiệp vụ còn thiếu theo cách idempotent khi ứng dụng khởi động. Khi backend khởi động, migration bổ sung cột khoảng chiếu nếu thiếu và xóa cột trạng thái cũ `movies.status` cùng index liên quan. Các phim cũ chưa có khoảng chiếu sẽ được đánh dấu “Chưa xếp lịch chiếu” cho đến khi quản trị viên cập nhật ngày bắt đầu/kết thúc. Không cần reset volume hay xóa database để cập nhật. Cấu hình test dùng H2 riêng; chạy kiểm tra bằng `cd backend/cinema_management; .\mvnw.cmd test`.
 
 Compose dùng image `mysql:8.0` và volume `mysql_data_80`. Khi MySQL khởi tạo một volume trống lần đầu, Compose nạp `data/cinema_manager_schema.sql` trước rồi nạp `data/cinema_manager_sample_data.sql`. MySQL chỉ chạy các script trong `/docker-entrypoint-initdb.d` khi thư mục dữ liệu còn trống; với volume đã tồn tại, việc khởi động lại không chạy lại các script này và không ghi đè dữ liệu. Backend vẫn cập nhật schema nghiệp vụ còn thiếu khi khởi động.
+
+Trước khi triển khai phiên bản có bán vé tại quầy lên database đã tồn tại, hãy sao lưu database và chạy migration bổ sung từ thư mục gốc repository trên Linux server (đảm bảo `.env` đặt `MYSQL_DATABASE=cinema_manager`):
+
+```bash
+docker compose exec -T mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < data/cinema_manager_upgrade.sql
+```
+
+Sau khi lệnh hoàn tất thành công, mới triển khai/cập nhật backend. Script có thể chạy lại và giữ nguyên các đơn/vé hiện có; không xóa volume hoặc khởi tạo lại database.
 
 MySQL không hỗ trợ mở trực tiếp volume đã khởi tạo bằng 8.4 trên 8.0. Khi chuyển phiên bản, cần dump bằng MySQL 8.4 rồi import vào volume 8.0 mới; giữ volume cũ cho tới khi xác minh dữ liệu và ứng dụng hoạt động bình thường.
 

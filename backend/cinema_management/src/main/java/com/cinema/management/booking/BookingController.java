@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.cinema.management.common.CinemaDtos.BookingRequest;
 import com.cinema.management.common.CinemaDtos.CheckInRequest;
+import com.cinema.management.common.CinemaDtos.CounterSaleRequest;
 import com.cinema.management.common.CinemaDtos.PaymentRequest;
 import com.cinema.management.common.CinemaDtos.ShiftRequest;
 import com.cinema.management.common.CinemaDtos.SimulatePaymentRequest;
@@ -88,6 +89,38 @@ public class BookingController {
 			@PathVariable long paymentId,
 			@Valid @RequestBody SimulatePaymentRequest request) {
 		return bookingService.simulatePayment(user.getId(), paymentId, request.success());
+	}
+
+	@PostMapping("/api/staff/sales")
+	public ResponseEntity<Map<String, Object>> createCounterSale(
+			@AuthenticationPrincipal AppUser user,
+			@Valid @RequestBody CounterSaleRequest request) {
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(bookingService.createCounterSale(user.getId(), request));
+	}
+
+	@PostMapping("/api/staff/sales/{bookingId}/payments")
+	public ResponseEntity<Map<String, Object>> createCounterSalePayment(
+			@AuthenticationPrincipal AppUser user,
+			@PathVariable long bookingId,
+			@Valid @RequestBody PaymentRequest request) {
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(bookingService.createCounterSalePayment(user.getId(), bookingId, request.provider()));
+	}
+
+	@GetMapping("/api/staff/sales/{bookingId}/payments/{paymentId}")
+	public Map<String, Object> counterSalePaymentStatus(
+			@AuthenticationPrincipal AppUser user,
+			@PathVariable long bookingId,
+			@PathVariable long paymentId) {
+		return bookingService.counterSalePaymentStatus(user.getId(), bookingId, paymentId);
+	}
+
+	@PostMapping("/api/staff/sales/{bookingId}/cash-confirmation")
+	public Map<String, Object> confirmCounterSaleCash(
+			@AuthenticationPrincipal AppUser user,
+			@PathVariable long bookingId) {
+		return bookingService.confirmCounterSaleCash(user.getId(), bookingId);
 	}
 
 	@GetMapping("/api/staff/tickets/search")

@@ -110,4 +110,51 @@ describe('CustomerWorkspace payment selection', () => {
       expect(apiRequest).toHaveBeenCalledWith('/api/customer/movies/17/favorite', { method: 'DELETE' })
     })
   })
+
+  it('renders the configured seat-map dimensions and live availability', async () => {
+    const seats = Array.from({ length: 30 }, (_, index) => {
+      const row = String.fromCharCode(65 + Math.floor(index / 6))
+      const number = (index % 6) + 1
+      return {
+        showtime_seat_id: index + 1,
+        seat_id: index + 1,
+        seat_row: row,
+        seat_number: number,
+        seat_code: `${row}${number}`,
+        seat_type: 'REGULAR',
+        status: index === 1 ? 'BOOKED' : 'AVAILABLE',
+        price_vnd: 100000,
+      }
+    })
+    apiRequest.mockImplementation(async (path) => {
+      if (path === '/api/customer/movies') return [movie]
+      if (path === '/api/customer/bookings' || path === '/api/customer/tickets'
+        || path === '/api/customer/movies/favorites') return []
+      if (path.startsWith('/api/customer/showtimes?')) {
+        return [{
+          id: 501,
+          starts_at: '2026-12-20T10:00:00',
+          cinema_name: 'Rạp thử',
+          auditorium_name: 'Phòng 5x6',
+          regular_price_vnd: 100000,
+          vip_price_vnd: 150000,
+        }]
+      }
+      if (path === '/api/customer/showtimes/501/seats') {
+        return { seat_rows: 5, seat_columns: 6, seats }
+      }
+      throw new Error(`Unexpected API request: ${path}`)
+    })
+
+    render(<CustomerWorkspace initialTab="booking" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Rạp thử · Phòng 5x6/ }))
+
+    const grid = await screen.findByRole('grid', { name: 'Sơ đồ ghế' })
+    expect(grid).toHaveAttribute('data-seat-rows', '5')
+    expect(grid).toHaveAttribute('data-seat-columns', '6')
+    expect(grid.querySelectorAll('button')).toHaveLength(30)
+    expect(grid).toHaveStyle({ gridTemplateColumns: 'repeat(6, minmax(0, 1fr))' })
+    expect(screen.getByRole('button', { name: 'A1' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'A2' })).toBeDisabled()
+  })
 })

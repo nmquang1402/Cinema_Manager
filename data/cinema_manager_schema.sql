@@ -206,7 +206,11 @@ CREATE TABLE IF NOT EXISTS showtimes (
 CREATE TABLE IF NOT EXISTS bookings (
     id BIGINT NOT NULL AUTO_INCREMENT,
     booking_code VARCHAR(40) NOT NULL,
-    user_id BIGINT NOT NULL,
+    user_id BIGINT NULL,
+    buyer_name VARCHAR(100) NULL,
+    buyer_phone VARCHAR(20) NULL,
+    sales_channel ENUM('ONLINE', 'COUNTER') NOT NULL DEFAULT 'ONLINE',
+    sold_by_staff_user_id BIGINT NULL,
     showtime_id BIGINT NOT NULL,
     status ENUM('PENDING', 'BOOKED', 'CANCELLED', 'EXPIRED') NOT NULL DEFAULT 'PENDING',
     total_amount_vnd BIGINT NOT NULL,
@@ -218,7 +222,10 @@ CREATE TABLE IF NOT EXISTS bookings (
     UNIQUE KEY uk_bookings_id_showtime (id, showtime_id),
     KEY idx_bookings_user_created (user_id, created_at),
     KEY idx_bookings_status_expiry (status, expires_at),
+    KEY idx_bookings_staff_sales (sold_by_staff_user_id, created_at),
     CONSTRAINT fk_bookings_user FOREIGN KEY (user_id) REFERENCES users (id)
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_bookings_sold_by_staff FOREIGN KEY (sold_by_staff_user_id) REFERENCES users (id)
         ON DELETE RESTRICT,
     CONSTRAINT fk_bookings_showtime FOREIGN KEY (showtime_id) REFERENCES showtimes (id)
         ON DELETE RESTRICT
@@ -268,7 +275,7 @@ CREATE TABLE IF NOT EXISTS tickets (
     id BIGINT NOT NULL AUTO_INCREMENT,
     ticket_code VARCHAR(64) NOT NULL,
     booking_seat_id BIGINT NOT NULL,
-    current_owner_id BIGINT NOT NULL,
+    current_owner_id BIGINT NULL,
     status ENUM('BOOKED', 'PASS_PENDING', 'CHECKED_IN', 'CANCELLED') NOT NULL DEFAULT 'BOOKED',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

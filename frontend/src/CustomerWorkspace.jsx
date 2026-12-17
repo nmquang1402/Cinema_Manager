@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiRequest, errorMessage, formatDateTime, formatMoney } from './api.js'
 import PaymentProviderOptions from './PaymentProviderOptions.jsx'
+import { buildSeatPositions } from './seatMap.js'
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 
@@ -21,7 +22,7 @@ export default function CustomerWorkspace({
   const [tab, setTab] = useState(initialTab === 'booking' && !showBooking ? 'bookings' : initialTab)
   const [movies, setMovies] = useState([])
   const [showtimes, setShowtimes] = useState([])
-  const [seats, setSeats] = useState([])
+  const [seatMap, setSeatMap] = useState(null)
   const [bookings, setBookings] = useState([])
   const [tickets, setTickets] = useState([])
   const [favorites, setFavorites] = useState([])
@@ -38,6 +39,8 @@ export default function CustomerWorkspace({
     () => movies.find((movie) => String(movie.id) === String(movieId)),
     [movieId, movies],
   )
+  const seats = seatMap?.seats || []
+  const seatPositions = buildSeatPositions(seatMap)
   const tabs = showBooking
     ? [
       ['booking', 'Đặt vé'],
@@ -76,7 +79,7 @@ export default function CustomerWorkspace({
     if (!movieId || !date) {
       setShowtimes([])
       setShowtimeId('')
-      setSeats([])
+      setSeatMap(null)
       return
     }
     const params = new URLSearchParams({ movieId, date })
@@ -84,7 +87,7 @@ export default function CustomerWorkspace({
       .then((items) => {
         setShowtimes(items)
         setShowtimeId('')
-        setSeats([])
+        setSeatMap(null)
         setSelectedSeatIds([])
       })
       .catch((requestError) => setError(errorMessage(requestError)))
@@ -92,12 +95,12 @@ export default function CustomerWorkspace({
 
   useEffect(() => {
     if (!showtimeId) {
-      setSeats([])
+      setSeatMap(null)
       setSelectedSeatIds([])
       return
     }
     apiRequest(`/api/customer/showtimes/${showtimeId}/seats`)
-      .then(setSeats)
+      .then(setSeatMap)
       .catch((requestError) => setError(errorMessage(requestError)))
   }, [showtimeId])
 
@@ -143,7 +146,7 @@ export default function CustomerWorkspace({
       })
       setSelectedSeatIds([])
       setMessage(`Đã giữ ghế. Mã đặt vé: ${booking.booking_code}. Vui lòng thanh toán trong 10 phút.`)
-      await Promise.all([loadAccountData(), apiRequest(`/api/customer/showtimes/${showtimeId}/seats`).then(setSeats)])
+      await Promise.all([loadAccountData(), apiRequest(`/api/customer/showtimes/${showtimeId}/seats`).then(setSeatMap)])
     })
   }
 
@@ -239,11 +242,21 @@ export default function CustomerWorkspace({
             <div className="panel-heading">
               <div><p className="eyebrow">SƠ ĐỒ GHẾ</p><h2>{seats.length ? `${selectedSeatIds.length} ghế đang chọn` : 'Chọn suất chiếu để xem ghế'}</h2></div>
             </div>
-            {seats.length > 0 && (
+            {seatMap && (
               <>
                 <div className="screen-label">MÀN HÌNH</div>
-                <div className="seat-grid">
-                  {seats.map((seat) => {
+                <div
+                  className="seat-grid"
+                  role="grid"
+                  aria-label="Sơ đồ ghế"
+                  data-seat-rows={seatMap.seat_rows}
+                  data-seat-columns={seatMap.seat_columns}
+                  style={{ gridTemplateColumns: `repeat(${seatMap.seat_columns}, minmax(0, 1fr))` }}
+                >
+                  {seatPositions.map(({ row, column, seat }) => {
+                    if (!seat) {
+                      return <span className="seat seat-empty" key={`empty-${row}-${column}`} aria-hidden="true" />
+                    }
                     const selected = selectedSeatIds.includes(Number(seat.seat_id))
                     return (
                       <button
@@ -252,6 +265,7 @@ export default function CustomerWorkspace({
                         disabled={seat.status !== 'AVAILABLE'}
                         className={`seat ${seat.status.toLowerCase()} ${seat.seat_type.toLowerCase()}${selected ? ' selected' : ''}`}
                         title={`${seat.seat_code} · ${seat.status} · ${formatMoney(seat.price_vnd)}`}
+                        aria-label={seat.seat_code}
                         onClick={() => toggleSeat(seat)}
                       >
                         {seat.seat_code}

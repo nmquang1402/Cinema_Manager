@@ -248,11 +248,14 @@ public class CinemaManagementService {
 		return jdbcTemplate.queryForList(sql.toString(), args.toArray());
 	}
 
-	public List<Map<String, Object>> seats(long showtimeId) {
-		if (jdbcTemplate.queryForObject("SELECT COUNT(*) FROM showtimes WHERE id = ?", Integer.class, showtimeId) == 0) {
-			throw notFound("Không tìm thấy suất chiếu");
-		}
-		return jdbcTemplate.queryForList("""
+	public Map<String, Object> seats(long showtimeId) {
+		Map<String, Object> showtime = queryOne("""
+				SELECT a.seat_rows, a.seat_columns
+				FROM showtimes st
+				JOIN auditoriums a ON a.id = st.auditorium_id
+				WHERE st.id = ?
+				""", showtimeId, "Không tìm thấy suất chiếu");
+		List<Map<String, Object>> seats = jdbcTemplate.queryForList("""
 				SELECT ss.id AS showtime_seat_id, s.id AS seat_id, s.seat_row, s.seat_number,
 					s.seat_code, st.type_code AS seat_type,
 					CASE
@@ -267,6 +270,10 @@ public class CinemaManagementService {
 				WHERE ss.showtime_id = ? AND s.status = 'ACTIVE'
 				ORDER BY s.seat_row, s.seat_number
 				""", showtimeId);
+		return Map.of(
+				"seat_rows", showtime.get("seat_rows"),
+				"seat_columns", showtime.get("seat_columns"),
+				"seats", seats);
 	}
 
 	@Transactional

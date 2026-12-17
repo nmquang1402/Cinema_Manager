@@ -4,3 +4,5 @@ frontend/dist/
 backend/cinema_management/target/
 *.log
 .DS_Store
+.cursor/
+.specify/

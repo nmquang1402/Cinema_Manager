@@ -177,6 +177,7 @@ class CinemaManagementApplicationTests {
 					movie_id BIGINT, person_id BIGINT, credit_type VARCHAR(32)
 				)
 				""");
+		jdbcTemplate.update("DELETE FROM movies");
 		jdbcTemplate.update("""
 				INSERT INTO movies
 					(id, title, synopsis, duration_minutes, release_date, showing_start_date, showing_end_date)
@@ -186,6 +187,7 @@ class CinemaManagementApplicationTests {
 		mockMvc.perform(get("/api/customer/movies"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$[0].TITLE").value("Public film"));
+		jdbcTemplate.update("DELETE FROM movies");
 	}
 
 	@Test

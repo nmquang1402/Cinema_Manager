@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.cinema.management.common.ApiException;
 import com.cinema.management.common.CinemaDtos.BookingRequest;
+import com.cinema.management.common.CinemaDtos.CounterSaleRequest;
 
 @Service
 public class BookingService {
@@ -61,6 +62,25 @@ public class BookingService {
 				jdbcTemplate.execute(sql);
 			}
 		}
+	}
+
+	private void ensureCounterSaleSeatsHeld(long bookingId) {
+		if (!counterSaleSeatsHeld(bookingId)) {
+			throw new ApiException(HttpStatus.CONFLICT, "Ghế của đơn bán vé không còn được giữ");
+		}
+	}
+
+	private boolean counterSaleSeatsHeld(long bookingId) {
+		Integer totalSeats = jdbcTemplate.queryForObject(
+				"SELECT COUNT(*) FROM booking_seats WHERE booking_id = ?", Integer.class, bookingId);
+		Integer heldSeats = jdbcTemplate.queryForObject("""
+				SELECT COUNT(*)
+				FROM booking_seats bs
+				JOIN showtime_seats ss ON ss.id = bs.showtime_seat_id
+				WHERE bs.booking_id = ? AND ss.status = 'HELD'
+					AND ss.active_booking_id = bs.booking_id AND ss.hold_expires_at > ?
+				""", Integer.class, bookingId, now());
+		return totalSeats != null && heldSeats != null && totalSeats > 0 && totalSeats.equals(heldSeats);
 	}
 
 	@Transactional
@@ -175,6 +195,135 @@ public class BookingService {
 		return booking(userId, bookingId);
 	}
 
+	@Transactional
+	public Map<String, Object> createCounterSale(long staffUserId, CounterSaleRequest request) {
+		if (new HashSet<>(request.seatIds()).size() != request.seatIds().size()) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Danh sách ghế có phần tử trùng lặp");
+		}
+		Map<String, Object> shift = activeShift(staffUserId);
+		Map<String, Object> showtime = one("""
+				SELECT st.id, st.status, st.starts_at, st.regular_price_vnd, st.vip_price_vnd,
+					a.id AS auditorium_id, a.status AS auditorium_status,
+					c.id AS cinema_id, c.status AS cinema_status
+				FROM showtimes st
+				JOIN auditoriums a ON a.id = st.auditorium_id
+				JOIN cinemas c ON c.id = a.cinema_id
+				WHERE st.id = ? FOR UPDATE
+				""", request.showtimeId(), "Không tìm thấy suất chiếu");
+		if (((Number) showtime.get("cinema_id")).longValue()
+				!= ((Number) shift.get("cinema_id")).longValue()) {
+			throw forbidden("Suất chiếu không thuộc rạp đang mở ca");
+		}
+		if (!"SCHEDULED".equals(showtime.get("status"))
+				|| !"ACTIVE".equals(showtime.get("auditorium_status"))
+				|| !"ACTIVE".equals(showtime.get("cinema_status"))
+				|| !localTime(showtime.get("starts_at")).isAfter(now())) {
+			throw new ApiException(HttpStatus.CONFLICT, "Suất chiếu không còn nhận đặt vé");
+		}
+
+		String placeholders = String.join(",", java.util.Collections.nCopies(request.seatIds().size(), "?"));
+		List<Object> parameters = new ArrayList<>();
+		parameters.add(request.showtimeId());
+		parameters.addAll(request.seatIds());
+		List<Map<String, Object>> seats = jdbcTemplate.queryForList("""
+				SELECT ss.id AS showtime_seat_id, ss.seat_id, ss.status, ss.active_booking_id,
+					ss.hold_expires_at, st.type_code
+				FROM showtime_seats ss
+				JOIN seats s ON s.id = ss.seat_id
+				JOIN seat_types st ON st.id = s.seat_type_id
+				WHERE ss.showtime_id = ? AND ss.seat_id IN (%s)
+				FOR UPDATE
+				""".formatted(placeholders), parameters.toArray());
+		if (seats.size() != request.seatIds().size()) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Một hoặc nhiều ghế không thuộc suất chiếu này");
+		}
+
+		LocalDateTime currentTime = now();
+		for (Map<String, Object> seat : seats) {
+			String status = (String) seat.get("status");
+			LocalDateTime expiry = seat.get("hold_expires_at") == null
+					? null
+					: localTime(seat.get("hold_expires_at"));
+			if ("HELD".equals(status) && expiry != null && !expiry.isAfter(currentTime)) {
+				Object oldBookingId = seat.get("active_booking_id");
+				if (oldBookingId != null) {
+					jdbcTemplate.update("""
+							UPDATE bookings SET status = 'EXPIRED', expires_at = NULL
+							WHERE id = ? AND status = 'PENDING'
+							""", oldBookingId);
+					jdbcTemplate.update("""
+							UPDATE payment_transactions SET status = 'CANCELLED'
+							WHERE booking_id = ? AND status = 'PENDING'
+							""", oldBookingId);
+				}
+				jdbcTemplate.update("""
+						UPDATE showtime_seats
+						SET status = 'AVAILABLE', active_booking_id = NULL, hold_expires_at = NULL
+						WHERE id = ?
+						""", seat.get("showtime_seat_id"));
+				status = "AVAILABLE";
+			}
+			if (!"AVAILABLE".equals(status)) {
+				throw new ApiException(HttpStatus.CONFLICT, "Một hoặc nhiều ghế vừa được người khác giữ hoặc đặt");
+			}
+		}
+
+		long totalAmount = 0;
+		Map<Long, Long> seatPrices = new LinkedHashMap<>();
+		for (Map<String, Object> seat : seats) {
+			long price = "VIP".equals(seat.get("type_code"))
+					? ((Number) showtime.get("vip_price_vnd")).longValue()
+					: ((Number) showtime.get("regular_price_vnd")).longValue();
+			totalAmount = Math.addExact(totalAmount, price);
+			seatPrices.put(((Number) seat.get("showtime_seat_id")).longValue(), price);
+		}
+
+		LocalDateTime expiresAt = currentTime.plusMinutes(10);
+		String bookingCode = "LM-" + UUID.randomUUID().toString().replace("-", "")
+				.substring(0, 12).toUpperCase(Locale.ROOT);
+		KeyHolder key = new GeneratedKeyHolder();
+		long finalTotalAmount = totalAmount;
+		jdbcTemplate.update(connection -> {
+			var statement = connection.prepareStatement("""
+					INSERT INTO bookings
+						(booking_code, user_id, buyer_name, buyer_phone, sales_channel,
+							sold_by_staff_user_id, showtime_id, status, total_amount_vnd, expires_at)
+					VALUES (?, NULL, ?, ?, 'COUNTER', ?, ?, 'PENDING', ?, ?)
+					""", java.sql.Statement.RETURN_GENERATED_KEYS);
+			statement.setString(1, bookingCode);
+			statement.setString(2, request.buyerName().trim());
+			statement.setString(3, request.buyerPhone().trim());
+			statement.setLong(4, staffUserId);
+			statement.setLong(5, request.showtimeId());
+			statement.setLong(6, finalTotalAmount);
+			statement.setObject(7, expiresAt);
+			return statement;
+		}, key);
+		long bookingId = id(key);
+
+		for (Map<String, Object> seat : seats) {
+			long showtimeSeatId = ((Number) seat.get("showtime_seat_id")).longValue();
+			int held = jdbcTemplate.update("""
+					UPDATE showtime_seats
+					SET status = 'HELD', active_booking_id = ?, hold_expires_at = ?
+					WHERE id = ? AND status = 'AVAILABLE'
+					""", bookingId, expiresAt, showtimeSeatId);
+			if (held != 1) {
+				throw new ApiException(HttpStatus.CONFLICT, "Ghế đã được giữ bởi một yêu cầu khác");
+			}
+			jdbcTemplate.update("""
+					INSERT INTO booking_seats (booking_id, showtime_id, showtime_seat_id, price_vnd)
+					VALUES (?, ?, ?, ?)
+					""", bookingId, request.showtimeId(), showtimeSeatId, seatPrices.get(showtimeSeatId));
+		}
+		return Map.of(
+				"bookingId", bookingId,
+				"bookingCode", bookingCode,
+				"status", "PENDING",
+				"totalAmountVnd", totalAmount,
+				"expiresAt", expiresAt);
+	}
+
 	public List<Map<String, Object>> bookings(long userId) {
 		return jdbcTemplate.queryForList("""
 				SELECT b.id, b.booking_code, b.showtime_id, m.title AS movie_title,
@@ -257,19 +406,78 @@ public class BookingService {
 
 	@Transactional
 	public Map<String, Object> createBookingPayment(long userId, long bookingId, String requestedProvider) {
-		String provider = requestedProvider.trim().toUpperCase(Locale.ROOT);
-		if (!Set.of("MOMO", "ZALOPAY").contains(provider)) {
-			throw new ApiException(HttpStatus.BAD_REQUEST, "Phương thức thanh toán không hợp lệ");
-		}
+		String provider = paymentProvider(requestedProvider);
 		Map<String, Object> booking = one("""
 				SELECT id, booking_code, status, total_amount_vnd, expires_at
 				FROM bookings WHERE id = ? AND user_id = ? FOR UPDATE
 				""", bookingId, userId, "Không tìm thấy đơn đặt vé");
-		if (!"PENDING".equals(booking.get("status"))
-				|| booking.get("expires_at") == null
-				|| !localTime(booking.get("expires_at")).isAfter(now())) {
-			throw new ApiException(HttpStatus.CONFLICT, "Đơn đặt vé đã hết hạn hoặc không thể thanh toán");
+		ensurePendingBooking(booking);
+		return createProviderPayment(booking, provider, userId);
+	}
+
+	@Transactional
+	public Map<String, Object> createCounterSalePayment(long staffUserId, long bookingId, String requestedProvider) {
+		String provider = paymentProvider(requestedProvider);
+		Map<String, Object> sale = counterSale(staffUserId, bookingId, true);
+		ensureSaleAtActiveShift(staffUserId, sale);
+		ensurePendingBooking(sale);
+		ensureCounterSaleSeatsHeld(bookingId);
+		return createProviderPayment(sale, provider, staffUserId);
+	}
+
+	@Transactional
+	public Map<String, Object> counterSalePaymentStatus(long staffUserId, long bookingId, long paymentId) {
+		counterSale(staffUserId, bookingId, false);
+		Map<String, Object> payment = staffSalePayment(staffUserId, bookingId, paymentId);
+		if ("PENDING".equals(payment.get("status"))
+				&& ("MOMO".equals(payment.get("provider")) || "ZALOPAY".equals(payment.get("provider")))) {
+			var notification = paymentProviderService.queryPaymentStatus(
+					payment.get("provider").toString(),
+					payment.get("provider_transaction_code").toString());
+			if (notification.isPresent()) {
+				confirmProviderPayment(notification.get());
+			}
 		}
+		return staffSalePayment(staffUserId, bookingId, paymentId);
+	}
+
+	@Transactional
+	public Map<String, Object> confirmCounterSaleCash(long staffUserId, long bookingId) {
+		Map<String, Object> sale = counterSale(staffUserId, bookingId, true);
+		ensureSaleAtActiveShift(staffUserId, sale);
+		if ("BOOKED".equals(sale.get("status"))) {
+			if (jdbcTemplate.queryForObject("""
+					SELECT COUNT(*) FROM payment_transactions
+					WHERE booking_id = ? AND provider = 'OTHER'
+						AND transaction_type = 'PAYMENT' AND status = 'SUCCESS'
+					""", Integer.class, bookingId) == 0) {
+				throw new ApiException(HttpStatus.CONFLICT, "Đơn đã được thanh toán bằng phương thức khác");
+			}
+			return counterSaleDetails(sale);
+		}
+		ensurePendingBooking(sale);
+		ensureCounterSaleSeatsHeld(bookingId);
+		if (jdbcTemplate.queryForObject("""
+				SELECT COUNT(*) FROM payment_transactions
+				WHERE booking_id = ? AND transaction_type = 'PAYMENT' AND status = 'PENDING'
+			""", Integer.class, bookingId) > 0) {
+			throw new ApiException(HttpStatus.CONFLICT,
+					"Đơn đang có giao dịch QR chờ xử lý; hãy kiểm tra trạng thái trước khi nhận tiền mặt");
+		}
+		jdbcTemplate.update("""
+				INSERT INTO payment_transactions
+					(booking_id, provider, transaction_type, provider_transaction_code, amount_vnd, status)
+				VALUES (?, 'OTHER', 'PAYMENT', ?, ?, 'SUCCESS')
+				""", bookingId, "COUNTER-CASH-" + bookingId, sale.get("total_amount_vnd"));
+		issueBookingTickets(bookingId);
+		Map<String, Object> bookedSale = new LinkedHashMap<>(sale);
+		bookedSale.put("status", "BOOKED");
+		return counterSaleDetails(bookedSale);
+	}
+
+	private Map<String, Object> createProviderPayment(
+			Map<String, Object> booking, String provider, long providerUserId) {
+		long bookingId = ((Number) booking.get("id")).longValue();
 		List<Map<String, Object>> pending = jdbcTemplate.queryForList("""
 				SELECT id, provider, provider_transaction_code, amount_vnd, status, qr_code_url, created_at
 				FROM payment_transactions
@@ -308,7 +516,7 @@ public class BookingService {
 		Map<String, Object> providerResponse = paymentProviderService.createPayment(
 				provider, code, booking.get("booking_code") == null ? "LM-" + bookingId
 						: booking.get("booking_code").toString(),
-				amount, userId);
+				amount, providerUserId);
 		String qrPayload = providerResponse.get("qrPayload").toString();
 		jdbcTemplate.update("""
 				UPDATE payment_transactions
@@ -346,6 +554,101 @@ public class BookingService {
 		return payment;
 	}
 
+	private Map<String, Object> activeShift(long staffUserId) {
+		List<Map<String, Object>> shifts = jdbcTemplate.queryForList("""
+				SELECT id, cinema_id FROM staff_shifts
+				WHERE staff_user_id = ? AND status = 'IN_PROGRESS'
+				FOR UPDATE
+				""", staffUserId);
+		if (shifts.isEmpty()) {
+			throw new ApiException(HttpStatus.CONFLICT, "Bạn chưa bắt đầu ca làm");
+		}
+		if (shifts.size() > 1) {
+			throw new ApiException(HttpStatus.CONFLICT, "Bạn có nhiều ca làm đang mở; vui lòng liên hệ quản trị viên");
+		}
+		return shifts.getFirst();
+	}
+
+	private Map<String, Object> counterSale(long staffUserId, long bookingId, boolean lock) {
+		String sql = """
+				SELECT b.id, b.booking_code, b.status, b.total_amount_vnd, b.expires_at,
+					b.buyer_name, b.buyer_phone, b.sold_by_staff_user_id,
+					c.id AS cinema_id
+				FROM bookings b
+				JOIN showtimes st ON st.id = b.showtime_id
+				JOIN auditoriums a ON a.id = st.auditorium_id
+				JOIN cinemas c ON c.id = a.cinema_id
+				WHERE b.id = ? AND b.sales_channel = 'COUNTER' AND b.sold_by_staff_user_id = ?
+				""" + (lock ? " FOR UPDATE" : "");
+		List<Map<String, Object>> sales = jdbcTemplate.queryForList(sql, bookingId, staffUserId);
+		if (sales.isEmpty()) {
+			throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy đơn bán vé tại quầy");
+		}
+		return sales.getFirst();
+	}
+
+	private Map<String, Object> staffSalePayment(long staffUserId, long bookingId, long paymentId) {
+		List<Map<String, Object>> payments = jdbcTemplate.queryForList("""
+				SELECT pt.id, pt.booking_id, pt.provider, pt.provider_transaction_code,
+					pt.amount_vnd, pt.status, pt.qr_code_url, pt.qr_code_url AS qr_payload,
+					pt.checkout_url, pt.qr_image_url, pt.created_at
+				FROM payment_transactions pt
+				JOIN bookings b ON b.id = pt.booking_id
+				WHERE pt.id = ? AND pt.booking_id = ? AND b.sales_channel = 'COUNTER'
+					AND b.sold_by_staff_user_id = ? AND pt.transaction_type = 'PAYMENT'
+				""", paymentId, bookingId, staffUserId);
+		if (payments.isEmpty()) {
+			throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy giao dịch của đơn bán vé");
+		}
+		return payments.getFirst();
+	}
+
+	private Map<String, Object> counterSaleDetails(Map<String, Object> sale) {
+		long bookingId = ((Number) sale.get("id")).longValue();
+		List<Map<String, Object>> issuedTickets = jdbcTemplate.queryForList("""
+				SELECT t.id AS ticket_id, t.ticket_code, t.status AS ticket_status, s.seat_code
+				FROM tickets t
+				JOIN booking_seats bs ON bs.id = t.booking_seat_id
+				JOIN showtime_seats ss ON ss.id = bs.showtime_seat_id
+				JOIN seats s ON s.id = ss.seat_id
+				WHERE bs.booking_id = ?
+				ORDER BY s.seat_row, s.seat_number
+				""", bookingId);
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("bookingId", bookingId);
+		result.put("bookingCode", sale.get("booking_code"));
+		result.put("status", sale.get("status"));
+		result.put("totalAmountVnd", sale.get("total_amount_vnd"));
+		result.put("buyerName", sale.get("buyer_name"));
+		result.put("buyerPhone", sale.get("buyer_phone"));
+		result.put("tickets", issuedTickets);
+		return result;
+	}
+
+	private void ensureSaleAtActiveShift(long staffUserId, Map<String, Object> sale) {
+		Map<String, Object> shift = activeShift(staffUserId);
+		if (((Number) shift.get("cinema_id")).longValue()
+				!= ((Number) sale.get("cinema_id")).longValue()) {
+			throw forbidden("Đơn bán vé không thuộc rạp đang mở ca");
+		}
+	}
+
+	private static String paymentProvider(String requestedProvider) {
+		String provider = requestedProvider.trim().toUpperCase(Locale.ROOT);
+		if (!Set.of("MOMO", "ZALOPAY").contains(provider)) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Phương thức thanh toán không hợp lệ");
+		}
+		return provider;
+	}
+
+	private void ensurePendingBooking(Map<String, Object> booking) {
+		if (!"PENDING".equals(booking.get("status"))
+				|| booking.get("expires_at") == null
+				|| !localTime(booking.get("expires_at")).isAfter(now())) {
+			throw new ApiException(HttpStatus.CONFLICT, "Đơn đặt vé đã hết hạn hoặc không thể thanh toán");
+		}
+	}
+
 	private Map<String, Object> customerBookingPayment(long userId, long paymentId) {
 		return one("""
 				SELECT pt.id, pt.booking_id, pt.provider, pt.provider_transaction_code,
@@ -368,7 +671,7 @@ public class BookingService {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Giao dịch sandbox không thuộc đơn đặt vé");
 		}
 		Map<String, Object> booking = one("""
-				SELECT id, status, expires_at FROM bookings WHERE id = ? FOR UPDATE
+				SELECT id, status, expires_at, sales_channel FROM bookings WHERE id = ? FOR UPDATE
 				""", bookingId, "Không tìm thấy đơn đặt vé");
 		Map<String, Object> payment = one("""
 				SELECT id, booking_id, provider, provider_transaction_code, amount_vnd, status
@@ -397,6 +700,12 @@ public class BookingService {
 		if (!"PENDING".equals(booking.get("status"))
 				|| booking.get("expires_at") == null
 				|| !localTime(booking.get("expires_at")).isAfter(now())) {
+			jdbcTemplate.update("UPDATE payment_transactions SET status = 'CANCELLED' WHERE id = ?", payment.get("id"));
+			expireBookingAndReleaseSeats(((Number) booking.get("id")).longValue());
+			return paymentById(((Number) payment.get("id")).longValue());
+		}
+		if ("COUNTER".equals(booking.get("sales_channel"))
+				&& !counterSaleSeatsHeld(((Number) booking.get("id")).longValue())) {
 			jdbcTemplate.update("UPDATE payment_transactions SET status = 'CANCELLED' WHERE id = ?", payment.get("id"));
 			expireBookingAndReleaseSeats(((Number) booking.get("id")).longValue());
 			return paymentById(((Number) payment.get("id")).longValue());
@@ -464,10 +773,10 @@ public class BookingService {
 		}
 		return jdbcTemplate.queryForList("""
 				SELECT t.id AS ticket_id, t.ticket_code, t.status AS ticket_status, b.booking_code,
-					u.full_name AS owner_name, u.phone AS owner_phone, m.title AS movie_title,
+					COALESCE(u.full_name, b.buyer_name) AS owner_name,
+					COALESCE(u.phone, b.buyer_phone) AS owner_phone, m.title AS movie_title,
 					st.starts_at, c.name AS cinema_name, a.name AS auditorium_name, s.seat_code
 				FROM tickets t
-				JOIN users u ON u.id = t.current_owner_id
 				JOIN booking_seats bs ON bs.id = t.booking_seat_id
 				JOIN showtime_seats ss ON ss.id = bs.showtime_seat_id
 				JOIN showtimes st ON st.id = ss.showtime_id
@@ -476,7 +785,9 @@ public class BookingService {
 				JOIN auditoriums a ON a.id = st.auditorium_id
 				JOIN cinemas c ON c.id = a.cinema_id
 				JOIN seats s ON s.id = ss.seat_id
-				WHERE c.id = ? AND (t.ticket_code = ? OR b.booking_code = ? OR u.phone = ?)
+				LEFT JOIN users u ON u.id = t.current_owner_id
+				WHERE c.id = ? AND (t.ticket_code = ? OR b.booking_code = ?
+					OR COALESCE(u.phone, b.buyer_phone) = ?)
 				ORDER BY st.starts_at, s.seat_row, s.seat_number
 				""", cinemaIds.getFirst(), value, value, value);
 	}

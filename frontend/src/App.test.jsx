@@ -171,4 +171,51 @@ describe('customer movie favorites', () => {
       expect(apiRequest).toHaveBeenCalledWith('/api/customer/movies/7/favorite', { method: 'POST' })
     })
   })
+
+  it('renders the detail-page seat map using its configured dimensions and statuses', async () => {
+    const seats = Array.from({ length: 30 }, (_, index) => {
+      const row = String.fromCharCode(65 + Math.floor(index / 6))
+      const number = (index % 6) + 1
+      return {
+        showtime_seat_id: index + 1,
+        seat_id: index + 1,
+        seat_row: row,
+        seat_number: number,
+        seat_code: `${row}${number}`,
+        seat_type: 'REGULAR',
+        status: index === 1 ? 'BOOKED' : 'AVAILABLE',
+        price_vnd: 100000,
+      }
+    })
+    apiRequest.mockImplementation(async (path) => {
+      if (path === '/api/auth/me') return { id: 7, roles: ['CUSTOMER'], fullName: 'Test Customer' }
+      if (path === '/api/customer/movies') return [movie]
+      if (path === '/api/customer/movies/favorites') return []
+      if (path === '/api/customer/showtimes?movieId=7') {
+        return [{
+          id: 501,
+          starts_at: '2026-12-20T10:00:00',
+          cinema_name: 'Rạp test',
+          auditorium_name: 'Phòng 5x6',
+          regular_price_vnd: 100000,
+          vip_price_vnd: 150000,
+        }]
+      }
+      if (path === '/api/customer/showtimes/501/seats') {
+        return { seat_rows: 5, seat_columns: 6, seats }
+      }
+      throw new Error(`Unexpected API request: ${path}`)
+    })
+    window.history.replaceState({}, '', '/movies/7')
+    render(<App />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Rạp test · Phòng 5x6/ }))
+
+    const grid = await screen.findByRole('grid', { name: 'Sơ đồ ghế' })
+    expect(grid).toHaveAttribute('data-seat-rows', '5')
+    expect(grid).toHaveAttribute('data-seat-columns', '6')
+    expect(grid.querySelectorAll('button')).toHaveLength(30)
+    expect(screen.getByRole('button', { name: 'Ghế A1, còn trống' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Ghế A2, đã có người chọn' })).toBeDisabled()
+  })
 })

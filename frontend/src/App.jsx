@@ -5,6 +5,7 @@ import PaymentCheckout from './PaymentCheckout.jsx'
 import PaymentProviderOptions from './PaymentProviderOptions.jsx'
 import StaffWorkspace from './StaffWorkspace.jsx'
 import { apiRequest, errorMessage, formatDateTime, formatMoney } from './api.js'
+import { buildSeatPositions } from './seatMap.js'
 
 const roleLabels = {
   CUSTOMER: 'Khách hàng',
@@ -259,7 +260,7 @@ function MovieDetailPage({ movieId, user, onLogout }) {
   const [showtimes, setShowtimes] = useState([])
   const [date, setDate] = useState('')
   const [showtimeId, setShowtimeId] = useState('')
-  const [seats, setSeats] = useState([])
+  const [seatMap, setSeatMap] = useState(null)
   const [selectedSeatIds, setSelectedSeatIds] = useState([])
   const [activeBooking, setActiveBooking] = useState(null)
   const [error, setError] = useState('')
@@ -268,6 +269,8 @@ function MovieDetailPage({ movieId, user, onLogout }) {
   const [busy, setBusy] = useState(false)
   const [isFavorite, setIsFavorite] = useState(false)
   const isCustomer = user?.roles?.includes('CUSTOMER')
+  const seats = seatMap?.seats || []
+  const seatPositions = buildSeatPositions(seatMap)
   const selectedShowtime = showtimes.find((showtime) => String(showtime.id) === String(showtimeId))
   const selectedSeats = seats.filter((seat) => selectedSeatIds.includes(Number(seat.seat_id)))
   const totalPrice = selectedSeats.reduce((total, seat) => total + Number(seat.price_vnd || 0), 0)
@@ -314,7 +317,7 @@ function MovieDetailPage({ movieId, user, onLogout }) {
       .then((items) => {
         setShowtimes(items)
         setShowtimeId('')
-        setSeats([])
+        setSeatMap(null)
         setSelectedSeatIds([])
       })
       .catch((requestError) => setError(errorMessage(requestError)))
@@ -322,13 +325,13 @@ function MovieDetailPage({ movieId, user, onLogout }) {
 
   useEffect(() => {
     if (!showtimeId) {
-      setSeats([])
+      setSeatMap(null)
       setSelectedSeatIds([])
       return
     }
     apiRequest(`/api/customer/showtimes/${showtimeId}/seats`)
-      .then((items) => {
-        setSeats(items)
+      .then((nextSeatMap) => {
+        setSeatMap(nextSeatMap)
         setSelectedSeatIds([])
       })
       .catch((requestError) => setError(errorMessage(requestError)))
@@ -374,7 +377,7 @@ function MovieDetailPage({ movieId, user, onLogout }) {
       setActiveBooking(booking)
       setSelectedSeatIds([])
       setMessage(`Đã giữ ghế. Mã đơn ${booking.booking_code}; thanh toán trong 10 phút.`)
-      setSeats(await apiRequest(`/api/customer/showtimes/${showtimeId}/seats`))
+      setSeatMap(await apiRequest(`/api/customer/showtimes/${showtimeId}/seats`))
     } catch (requestError) {
       setError(errorMessage(requestError))
     } finally {
@@ -492,8 +495,18 @@ function MovieDetailPage({ movieId, user, onLogout }) {
                     <span>{seats.length} ghế</span>
                   </div>
                   <p className="screen-label">MÀN HÌNH</p>
-                  <div className="public-seat-grid">
-                    {seats.map((seat) => {
+                  <div
+                    className="public-seat-grid"
+                    role="grid"
+                    aria-label="Sơ đồ ghế"
+                    data-seat-rows={seatMap?.seat_rows}
+                    data-seat-columns={seatMap?.seat_columns}
+                    style={{ gridTemplateColumns: `repeat(${seatMap?.seat_columns || 1}, minmax(0, 1fr))` }}
+                  >
+                    {seatPositions.map(({ row, column, seat }) => {
+                      if (!seat) {
+                        return <span className="public-seat public-seat-empty" key={`empty-${row}-${column}`} aria-hidden="true" />
+                      }
                       const selected = selectedSeatIds.includes(Number(seat.seat_id))
                       return (
                         <button

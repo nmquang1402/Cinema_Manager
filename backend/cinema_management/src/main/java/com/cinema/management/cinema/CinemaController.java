@@ -42,7 +42,7 @@ public class CinemaController {
 	}
 
 	@GetMapping("/api/customer/showtimes/{showtimeId}/seats")
-	public List<Map<String, Object>> seats(@PathVariable long showtimeId) {
+	public Map<String, Object> seats(@PathVariable long showtimeId) {
 		return cinemaService.seats(showtimeId);
 	}
 
