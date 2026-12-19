@@ -89,26 +89,21 @@ describe('CustomerWorkspace payment selection', () => {
     expect(apiRequest).not.toHaveBeenCalledWith('/api/customer/ticket-passes')
   })
 
-  it('saves and unsaves a movie from the booking workspace', async () => {
+  it('shows only movie titles in the booking picker without a favorite button', async () => {
     apiRequest.mockImplementation(async (path) => {
       if (path === '/api/customer/movies') return [movie]
       if (path === '/api/customer/bookings' || path === '/api/customer/tickets'
         || path === '/api/customer/movies/favorites') return []
       if (path.startsWith('/api/customer/showtimes?')) return []
-      if (path === '/api/customer/movies/17/favorite') return null
       throw new Error(`Unexpected API request: ${path}`)
     })
 
     render(<CustomerWorkspace initialTab="booking" />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Lưu phim' }))
-    await waitFor(() => {
-      expect(apiRequest).toHaveBeenCalledWith('/api/customer/movies/17/favorite', { method: 'POST' })
-    })
-    fireEvent.click(await screen.findByRole('button', { name: 'Bỏ lưu' }))
-    await waitFor(() => {
-      expect(apiRequest).toHaveBeenCalledWith('/api/customer/movies/17/favorite', { method: 'DELETE' })
-    })
+    const option = await screen.findByRole('option', { name: 'Phim đã lưu thử' })
+    expect(option).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /NOW_SHOWING/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Lưu phim' })).not.toBeInTheDocument()
   })
 
   it('renders the configured seat-map dimensions and live availability', async () => {

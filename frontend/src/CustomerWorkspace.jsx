@@ -196,7 +196,7 @@ export default function CustomerWorkspace({
             <label className="field">
               Phim
               <select value={movieId} onChange={(event) => selectMovie(event.target.value)}>
-                {movies.map((movie) => <option key={movie.id} value={movie.id}>{movie.title} · {movie.status}</option>)}
+                {movies.map((movie) => <option key={movie.id} value={movie.id}>{movie.title}</option>)}
               </select>
             </label>
             {selectedMovie && (
@@ -207,14 +207,6 @@ export default function CustomerWorkspace({
                   <p>{selectedMovie.genres || 'Chưa phân loại'} · {selectedMovie.duration_minutes} phút</p>
                   <p>{selectedMovie.synopsis}</p>
                 </div>
-                <button
-                  className="secondary-button"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => toggleFavorite(selectedMovie)}
-                >
-                  {favorites.some((item) => String(item.id) === String(selectedMovie.id)) ? 'Bỏ lưu' : 'Lưu phim'}
-                </button>
               </div>
             )}
             <label className="field">
