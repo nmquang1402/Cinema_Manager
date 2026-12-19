@@ -711,9 +711,9 @@ function AuthPage({ mode }) {
 }
 
 const dashboardTitles = {
-  CUSTOMER: ['Không gian khách hàng', 'Đặt vé, quản lý vé và xem các phim bạn đã lưu.'],
-  STAFF: ['Cổng thông tin nhân viên', 'Tra cứu vé, check-in và quản lý ca làm việc.'],
-  ADMIN: ['Bảng điều khiển quản trị', 'Quản lý nội dung, rạp, lịch chiếu, tài khoản và báo cáo.'],
+  CUSTOMER: ['Tài khoản của tôi', 'Đặt vé, quản lý vé và xem các phim bạn đã lưu.'],
+  STAFF: ['Nhân viên làm việc', 'Tra cứu vé, check-in và quản lý ca làm việc.'],
+  ADMIN: ['Quản lý hệ thống', 'Quản lý nội dung, rạp, lịch chiếu, tài khoản và báo cáo.'],
 }
 
 function Dashboard({ user, role, onLogout }) {
@@ -750,7 +750,6 @@ function Dashboard({ user, role, onLogout }) {
           </div>
         </header>
         <main className="dashboard-main">
-          <p className="eyebrow">Lotte · {roleLabels[role].toLocaleUpperCase('vi-VN')}</p>
           <h1>{title}</h1>
           <p className="dashboard-subtitle">{subtitle}</p>
           <Workspace />

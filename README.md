@@ -130,5 +130,5 @@ Sau khi lệnh hoàn tất thành công, mới triển khai/cập nhật backend
 
 MySQL không hỗ trợ mở trực tiếp volume đã khởi tạo bằng 8.4 trên 8.0. Khi chuyển phiên bản, cần dump bằng MySQL 8.4 rồi import vào volume 8.0 mới; giữ volume cũ cho tới khi xác minh dữ liệu và ứng dụng hoạt động bình thường.
 
-Admin: admin.test@lumiere.local     AdminTest123!
-Staff: staff.test@lumiere.local     StaffTest123!
+Admin: admin.test@lotte.local     AdminTest123!
+Staff: staff.test@lotte.local     StaffTest123!

@@ -34,7 +34,7 @@ services:
       MAIL_PORT: ${MAIL_PORT:-587}
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
-      MAIL_FROM: ${MAIL_FROM:-no-reply@lumiere.local}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@lotte.local}
       OTP_LOG_ENABLED: ${OTP_LOG_ENABLED:-true}
       PAYMENT_PUBLIC_BASE_URL: ${PAYMENT_PUBLIC_BASE_URL:-http://localhost:8080}
       MOMO_PARTNER_CODE: ${MOMO_PARTNER_CODE:-}

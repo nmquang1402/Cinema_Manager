@@ -43,7 +43,7 @@ public class PasswordResetService {
 			JavaMailSender mailSender,
 			@Value("${app.mail.enabled:false}") boolean mailEnabled,
 			@Value("${app.auth.otp-log-enabled:false}") boolean otpLogEnabled,
-			@Value("${app.mail.from:no-reply@lumiere.local}") String mailFrom) {
+			@Value("${app.mail.from:no-reply@lotte.local}") String mailFrom) {
 		this.jdbcTemplate = jdbcTemplate;
 		this.userRepository = userRepository;
 		this.passwordEncoder = passwordEncoder;
@@ -128,7 +128,7 @@ public class PasswordResetService {
 		SimpleMailMessage message = new SimpleMailMessage();
 		message.setFrom(mailFrom);
 		message.setTo(email);
-		message.setSubject("Mã xác nhận đặt lại mật khẩu Lumière");
+		message.setSubject("Mã xác nhận đặt lại mật khẩu Lotte");
 		message.setText("Mã OTP của bạn là " + otp + ". Mã có hiệu lực trong 3 phút.");
 		try {
 			mailSender.send(message);

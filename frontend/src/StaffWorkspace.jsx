@@ -180,15 +180,17 @@ export default function StaffWorkspace() {
 
   function toggleSeat(seat) {
     const seatId = Number(seat.seat_id)
-    setSelectedSeatIds((current) => {
-      if (current.includes(seatId)) return current.filter((id) => id !== seatId)
-      if (current.length >= 10) {
-        setError('Mỗi đơn chỉ được bán tối đa 10 ghế.')
-        return current
-      }
+    if (selectedSeatIds.includes(seatId)) {
+      setSelectedSeatIds((current) => current.filter((id) => id !== seatId))
       setError('')
-      return [...current, seatId]
-    })
+      return
+    }
+    if (selectedSeatIds.length >= 10) {
+      setError('Mỗi đơn chỉ được bán tối đa 10 ghế.')
+      return
+    }
+    setError('')
+    setSelectedSeatIds((current) => [...current, seatId])
   }
 
   function createSale(event) {
@@ -315,7 +317,7 @@ export default function StaffWorkspace() {
                 <p>{sale.buyerName || buyerName} · {sale.buyerPhone || buyerPhone}</p>
                 <p>{formatMoney(sale.totalAmountVnd)} · {sale.status === 'BOOKED' ? 'Đã thanh toán' : 'Đang chờ thanh toán'}</p>
               </div>
-              {sale.status === 'PENDING' && !payment && (
+              {sale.status === 'PENDING' && (!payment || payment.status === 'FAILED') && (
                 <div className="counter-payment-options">
                   <p className="helper-text">Chọn phương thức sau khi xác nhận thông tin đơn.</p>
                   <div className="button-row">
@@ -340,7 +342,11 @@ export default function StaffWorkspace() {
                     </>
                   )}
                   {payment.status !== 'PENDING' && payment.status !== 'SUCCESS' && (
-                    <p className="form-message error-message">Giao dịch chưa thành công. Có thể chọn phương thức khác.</p>
+                    <p className="form-message error-message">
+                      {payment.status === 'CANCELLED'
+                        ? 'Giao dịch đã bị hủy hoặc đơn đã hết hạn. Tạo đơn bán mới để tiếp tục.'
+                        : 'Giao dịch chưa thành công. Có thể chọn phương thức khác.'}
+                    </p>
                   )}
                 </div>
               )}
@@ -354,6 +360,9 @@ export default function StaffWorkspace() {
               )}
               {sale.status === 'BOOKED' && (
                 <button className="secondary-button" type="button" onClick={resetSale}>Tạo đơn bán tiếp theo</button>
+              )}
+              {payment?.status === 'CANCELLED' && (
+                <button className="secondary-button" type="button" onClick={resetSale}>Tạo đơn bán mới</button>
               )}
             </div>
           ) : (

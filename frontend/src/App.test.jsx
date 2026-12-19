@@ -107,7 +107,7 @@ describe('shared footer', () => {
 
     render(<App />)
 
-    expect(await screen.findByRole('heading', { name: 'Bảng điều khiển quản trị' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Quản lý hệ thống' })).toBeInTheDocument()
     expect(screen.getAllByRole('contentinfo')).toHaveLength(1)
   })
 

@@ -236,7 +236,7 @@ CREATE TABLE IF NOT EXISTS showtime_seats (
     showtime_id BIGINT NOT NULL,
     auditorium_id BIGINT NOT NULL,
     seat_id BIGINT NOT NULL,
-    status ENUM('AVAILABLE', 'HELD', 'BOOKED', 'PASS_PENDING') NOT NULL DEFAULT 'AVAILABLE',
+    status ENUM('AVAILABLE', 'HELD', 'BOOKED') NOT NULL DEFAULT 'AVAILABLE',
     active_booking_id BIGINT NULL,
     hold_expires_at DATETIME NULL,
     PRIMARY KEY (id),
@@ -276,7 +276,7 @@ CREATE TABLE IF NOT EXISTS tickets (
     ticket_code VARCHAR(64) NOT NULL,
     booking_seat_id BIGINT NOT NULL,
     current_owner_id BIGINT NULL,
-    status ENUM('BOOKED', 'PASS_PENDING', 'CHECKED_IN', 'CANCELLED') NOT NULL DEFAULT 'BOOKED',
+    status ENUM('BOOKED', 'CHECKED_IN', 'CANCELLED') NOT NULL DEFAULT 'BOOKED',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
@@ -289,34 +289,11 @@ CREATE TABLE IF NOT EXISTS tickets (
         ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS ticket_passes (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    ticket_id BIGINT NOT NULL,
-    seller_id BIGINT NOT NULL,
-    buyer_id BIGINT NULL,
-    asking_price_vnd BIGINT NOT NULL,
-    seller_refund_vnd BIGINT NULL,
-    status ENUM('LISTED', 'COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'LISTED',
-    listed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    completed_at DATETIME NULL,
-    PRIMARY KEY (id),
-    KEY idx_ticket_passes_status_listed (status, listed_at),
-    KEY idx_ticket_passes_seller (seller_id, status),
-    CONSTRAINT fk_ticket_passes_ticket FOREIGN KEY (ticket_id) REFERENCES tickets (id)
-        ON DELETE RESTRICT,
-    CONSTRAINT fk_ticket_passes_seller FOREIGN KEY (seller_id) REFERENCES users (id)
-        ON DELETE RESTRICT,
-    CONSTRAINT fk_ticket_passes_buyer FOREIGN KEY (buyer_id) REFERENCES users (id)
-        ON DELETE RESTRICT
-) ENGINE=InnoDB;
-
 CREATE TABLE IF NOT EXISTS payment_transactions (
     id BIGINT NOT NULL AUTO_INCREMENT,
-    booking_id BIGINT NULL,
-    ticket_pass_id BIGINT NULL,
-    related_transaction_id BIGINT NULL,
+    booking_id BIGINT NOT NULL,
     provider ENUM('MOMO', 'ZALOPAY', 'OTHER') NOT NULL,
-    transaction_type ENUM('PAYMENT', 'REFUND', 'PAYOUT') NOT NULL,
+    transaction_type ENUM('PAYMENT') NOT NULL,
     provider_transaction_code VARCHAR(120) NULL,
     amount_vnd BIGINT NOT NULL,
     status ENUM('PENDING', 'SUCCESS', 'FAILED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
@@ -328,17 +305,8 @@ CREATE TABLE IF NOT EXISTS payment_transactions (
     PRIMARY KEY (id),
     UNIQUE KEY uk_payment_provider_code (provider, provider_transaction_code),
     KEY idx_payment_booking_status (booking_id, status),
-    KEY idx_payment_pass_status (ticket_pass_id, status),
     CONSTRAINT fk_payment_booking FOREIGN KEY (booking_id) REFERENCES bookings (id)
-        ON DELETE RESTRICT,
-    CONSTRAINT fk_payment_ticket_pass FOREIGN KEY (ticket_pass_id) REFERENCES ticket_passes (id)
-        ON DELETE RESTRICT,
-    CONSTRAINT fk_payment_related_transaction FOREIGN KEY (related_transaction_id) REFERENCES payment_transactions (id)
-        ON DELETE RESTRICT,
-    CONSTRAINT chk_payment_target CHECK (
-        (booking_id IS NOT NULL AND ticket_pass_id IS NULL)
-        OR (booking_id IS NULL AND ticket_pass_id IS NOT NULL)
-    )
+        ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS ticket_checkins (
@@ -355,20 +323,6 @@ CREATE TABLE IF NOT EXISTS ticket_checkins (
         ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS movie_views (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    user_id BIGINT NOT NULL,
-    movie_id BIGINT NOT NULL,
-    viewed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    KEY idx_movie_views_user_time (user_id, viewed_at),
-    KEY idx_movie_views_movie_time (movie_id, viewed_at),
-    CONSTRAINT fk_movie_views_user FOREIGN KEY (user_id) REFERENCES users (id)
-        ON DELETE CASCADE,
-    CONSTRAINT fk_movie_views_movie FOREIGN KEY (movie_id) REFERENCES movies (id)
-        ON DELETE CASCADE
-) ENGINE=InnoDB;
-
 CREATE TABLE IF NOT EXISTS movie_favorites (
     user_id BIGINT NOT NULL,
     movie_id BIGINT NOT NULL,
@@ -378,18 +332,6 @@ CREATE TABLE IF NOT EXISTS movie_favorites (
         ON DELETE CASCADE,
     CONSTRAINT fk_movie_favorites_movie FOREIGN KEY (movie_id) REFERENCES movies (id)
         ON DELETE CASCADE
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS user_genre_preferences (
-    user_id BIGINT NOT NULL,
-    genre_id BIGINT NOT NULL,
-    preference_weight DECIMAL(5, 2) NOT NULL DEFAULT 1.00,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (user_id, genre_id),
-    CONSTRAINT fk_user_genre_preferences_user FOREIGN KEY (user_id) REFERENCES users (id)
-        ON DELETE CASCADE,
-    CONSTRAINT fk_user_genre_preferences_genre FOREIGN KEY (genre_id) REFERENCES genres (id)
-        ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 INSERT IGNORE INTO roles (role_code, role_name)

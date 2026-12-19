@@ -431,11 +431,15 @@ public class BookingService {
 		Map<String, Object> payment = staffSalePayment(staffUserId, bookingId, paymentId);
 		if ("PENDING".equals(payment.get("status"))
 				&& ("MOMO".equals(payment.get("provider")) || "ZALOPAY".equals(payment.get("provider")))) {
-			var notification = paymentProviderService.queryPaymentStatus(
-					payment.get("provider").toString(),
-					payment.get("provider_transaction_code").toString());
-			if (notification.isPresent()) {
-				confirmProviderPayment(notification.get());
+			try {
+				var notification = paymentProviderService.queryPaymentStatus(
+						payment.get("provider").toString(),
+						payment.get("provider_transaction_code").toString());
+				if (notification.isPresent()) {
+					confirmProviderPayment(notification.get());
+				}
+			} catch (RuntimeException ignored) {
+				// Keep PENDING so staff polling continues if the sandbox query endpoint is unreachable.
 			}
 		}
 		return staffSalePayment(staffUserId, bookingId, paymentId);
