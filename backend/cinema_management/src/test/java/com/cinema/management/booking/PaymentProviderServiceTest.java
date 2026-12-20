@@ -120,9 +120,9 @@ class PaymentProviderServiceTest {
 	}
 
 	@Test
-	void verifiesZaloPayCallbackWithoutStatusField() {
+	void verifiesZaloPayCallbackWithSuccessStatus() {
 		String data = """
-				{"app_id":12345,"app_trans_id":"260101_12_ABC","amount":150000,"zp_trans_id":987654}
+				{"app_id":12345,"app_trans_id":"260101_12_ABC","amount":150000,"zp_trans_id":987654,"status":1}
 				""".trim();
 		String signature = PaymentProviderService.hmacSha256("zalopay-key2", data);
 
@@ -133,6 +133,56 @@ class PaymentProviderServiceTest {
 		assertEquals(150000, notification.amount());
 		assertEquals("987654", notification.providerTransactionId());
 		assertTrue(notification.successful());
+	}
+
+	@Test
+	void marksZaloPayCallbackWithFailedStatusAsUnsuccessful() {
+		String data = """
+				{"app_id":12345,"app_trans_id":"260101_12_ABC","amount":150000,"zp_trans_id":987654,"status":0}
+				""".trim();
+		String signature = PaymentProviderService.hmacSha256("zalopay-key2", data);
+
+		var notification = service.verifyZaloPayNotification(data, signature);
+
+		assertEquals("ZALOPAY", notification.provider());
+		assertEquals("260101_12_ABC", notification.orderId());
+		assertTrue(!notification.successful());
+	}
+
+	@Test
+	void keepsZaloPayQueryPendingWhileProviderIsProcessing() {
+		mockServer.expect(requestTo("https://sb-openapi.zalopay.vn/v2/query"))
+				.andRespond(withSuccess("""
+						{"return_code":3,"return_message":"Giao dịch chưa được thực hiện","sub_return_code":0,"amount":0,"zp_trans_id":0,"is_processing":true}
+						""", MediaType.APPLICATION_JSON));
+
+		assertTrue(service.queryPaymentStatus("ZALOPAY", "260101_12_ABC").isEmpty());
+		mockServer.verify();
+	}
+
+	@Test
+	void marksZaloPayQueryFailedWhenProviderReportsFailedPayment() {
+		mockServer.expect(requestTo("https://sb-openapi.zalopay.vn/v2/query"))
+				.andRespond(withSuccess("""
+						{"return_code":2,"return_message":"Giao dịch thất bại","sub_return_code":-49,"amount":150000,"zp_trans_id":987654}
+						""", MediaType.APPLICATION_JSON));
+
+		var notification = service.queryPaymentStatus("ZALOPAY", "260101_12_ABC");
+
+		assertTrue(notification.isPresent());
+		assertTrue(!notification.get().successful());
+		mockServer.verify();
+	}
+
+	@Test
+	void keepsZaloPayQueryPendingWhenOrderDoesNotExistYet() {
+		mockServer.expect(requestTo("https://sb-openapi.zalopay.vn/v2/query"))
+				.andRespond(withSuccess("""
+						{"return_code":2,"return_message":"Giao dịch thất bại","sub_return_code":-101,"sub_return_message":"Đơn hàng không tồn tại","amount":0,"zp_trans_id":0}
+						""", MediaType.APPLICATION_JSON));
+
+		assertTrue(service.queryPaymentStatus("ZALOPAY", "260101_12_ABC").isEmpty());
+		mockServer.verify();
 	}
 
 	@Test

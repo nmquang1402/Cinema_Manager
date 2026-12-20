@@ -23,10 +23,10 @@ public class PaymentCallbackController {
 	}
 
 	@PostMapping("/api/payments/momo/ipn")
-	public ResponseEntity<Void> momoIpn(@RequestBody Map<String, Object> payload) {
+	public ResponseEntity<Map<String, Object>> momoIpn(@RequestBody Map<String, Object> payload) {
 		var notification = paymentProviderService.verifyMomoNotification(payload);
 		bookingService.confirmProviderPayment(notification);
-		return ResponseEntity.noContent().build();
+		return ResponseEntity.ok(Map.of("resultCode", 0, "message", "Success"));
 	}
 
 	@PostMapping("/api/payments/zalopay/callback")

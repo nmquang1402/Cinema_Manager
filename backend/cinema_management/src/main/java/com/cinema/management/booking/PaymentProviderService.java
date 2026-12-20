@@ -125,7 +125,7 @@ public class PaymentProviderService {
 					text(payload.get("app_trans_id")),
 					number(payload.get("amount")),
 					text(payload.get("zp_trans_id")),
-					true);
+					number(payload.get("status")) == 1);
 		} catch (JacksonException exception) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Dữ liệu thông báo ZaloPay không hợp lệ");
 		}
@@ -343,9 +343,10 @@ public class PaymentProviderService {
 					text(response.get("zp_trans_id")),
 					true));
 		}
-		if (returnCode == 3) {
+		if (returnCode == 2) {
 			long amount = number(response.get("amount"));
-			if (amount > 0) {
+			long subReturnCode = number(response.get("sub_return_code"));
+			if (amount > 0 && subReturnCode != -101) {
 				return Optional.of(new ProviderNotification(
 						"ZALOPAY",
 						orderId,

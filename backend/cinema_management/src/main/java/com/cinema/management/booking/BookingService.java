@@ -656,7 +656,8 @@ public class BookingService {
 	private Map<String, Object> customerBookingPayment(long userId, long paymentId) {
 		return one("""
 				SELECT pt.id, pt.booking_id, pt.provider, pt.provider_transaction_code,
-					pt.amount_vnd, pt.status, pt.qr_code_url, pt.created_at
+					pt.amount_vnd, pt.status, pt.qr_code_url, pt.qr_code_url AS qr_payload,
+					pt.checkout_url, pt.qr_image_url, pt.created_at
 				FROM payment_transactions pt
 				JOIN bookings b ON b.id = pt.booking_id
 				WHERE pt.id = ? AND b.user_id = ? AND pt.transaction_type = 'PAYMENT'
