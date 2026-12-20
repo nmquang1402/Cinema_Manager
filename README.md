@@ -108,7 +108,7 @@ Thêm các GitHub Actions secrets sau:
 Để bật thanh toán đặt vé, đăng ký ứng dụng sandbox tương ứng rồi cấu hình các biến sau trong `.env` cục bộ hoặc file `.env` trên server; không gửi khóa bí mật qua chat và không commit chúng:
 
 - MoMo: `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY`.
-- ZaloPay: `ZALOPAY_APP_ID`, `ZALOPAY_KEY1`, `ZALOPAY_KEY2`.
+- ZaloPay: `ZALOPAY_APP_ID`, `ZALOPAY_KEY1`, `ZALOPAY_KEY2`. Với tài khoản trial sandbox công khai của ZaloPay có thể dùng `ZALOPAY_APP_ID=554`, `ZALOPAY_KEY1=8NdU5pG5R2spGHGhyO99HN1OhD8IQJBn`, `ZALOPAY_KEY2=uUfsWgfLkRLzq6W2uNXTCxrfxs51auny`; khi triển khai chính thức phải thay bằng khóa của merchant.
 - `PAYMENT_PUBLIC_BASE_URL`: URL public của ứng dụng, ví dụ `https://cinema.example.com` (không thêm `/` cuối). URL này cần truy cập được từ Internet để nhà cung cấp gọi `/api/payments/momo/ipn` và `/api/payments/zalopay/callback`; khi thử local, dùng HTTPS tunnel và khai báo URL tunnel làm biến này.
 - `PAYMENT_SIMULATION_ENABLED`: đặt `false` ở production để tắt endpoint mô phỏng thanh toán. Compose production mặc định đã tắt, Compose local mặc định bật.
 
