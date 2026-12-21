@@ -265,6 +265,11 @@ export default function AdminWorkspace() {
 
   async function submitMovie(event) {
     event.preventDefault()
+    if (movieForm.releaseDate && movieForm.showingStartDate && movieForm.showingStartDate < movieForm.releaseDate) {
+      setError('Ngày bắt đầu chiếu phải từ ngày phát hành phim trở đi')
+      setMessage('')
+      return
+    }
     const editing = Boolean(movieForm.id)
     const payload = {
       title: movieForm.title,
@@ -467,7 +472,7 @@ export default function AdminWorkspace() {
                 <label className="field">Ngày phát hành<input type="date" value={movieForm.releaseDate} onChange={(event) => setMovieForm({ ...movieForm, releaseDate: event.target.value })} /></label>
               </div>
               <div className="form-grid">
-                <label className="field">Bắt đầu chiếu<input type="date" value={movieForm.showingStartDate} onChange={(event) => setMovieForm({ ...movieForm, showingStartDate: event.target.value })} required /></label>
+                <label className="field">Bắt đầu chiếu<input type="date" min={movieForm.releaseDate || undefined} value={movieForm.showingStartDate} onChange={(event) => setMovieForm({ ...movieForm, showingStartDate: event.target.value })} required /></label>
                 <label className="field">Kết thúc chiếu<input type="date" min={movieForm.showingStartDate || undefined} value={movieForm.showingEndDate} onChange={(event) => setMovieForm({ ...movieForm, showingEndDate: event.target.value })} required /></label>
               </div>
               <p className="helper-text">Trạng thái sẽ tự động chuyển giữa sắp chiếu, đang chiếu và đã hết theo khoảng thời gian này.</p>

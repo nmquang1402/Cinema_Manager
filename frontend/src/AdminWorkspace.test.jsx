@@ -150,3 +150,32 @@ describe('AdminWorkspace showtime start date', () => {
     expect(startInput).toHaveAttribute('min', '2099-05-01T00:00')
   })
 })
+
+describe('AdminWorkspace movie showing start', () => {
+  beforeEach(() => {
+    apiRequest.mockReset()
+    apiRequest.mockImplementation(async (path) => {
+      if (path === '/api/admin/movies') return []
+      return []
+    })
+  })
+
+  afterEach(cleanup)
+
+  it('requires the showing start date to be on or after the release date', async () => {
+    render(<AdminWorkspace />)
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/admin/movies'))
+
+    fireEvent.change(screen.getByLabelText('Tên phim'), { target: { value: 'Phim Mới' } })
+    fireEvent.change(screen.getByLabelText('Ngày phát hành'), { target: { value: '2027-02-01' } })
+    fireEvent.change(screen.getByLabelText('Bắt đầu chiếu'), { target: { value: '2027-01-15' } })
+    fireEvent.change(screen.getByLabelText('Kết thúc chiếu'), { target: { value: '2027-03-01' } })
+
+    expect(screen.getByLabelText('Bắt đầu chiếu')).toHaveAttribute('min', '2027-02-01')
+    fireEvent.submit(screen.getByRole('button', { name: 'Thêm phim' }).closest('form'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ngày bắt đầu chiếu phải từ ngày phát hành phim trở đi',
+    )
+    expect(apiRequest).not.toHaveBeenCalledWith('/api/admin/movies', expect.objectContaining({ method: 'POST' }))
+  })
+})

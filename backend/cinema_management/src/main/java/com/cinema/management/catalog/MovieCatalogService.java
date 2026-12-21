@@ -250,6 +250,10 @@ public class MovieCatalogService {
 		if (request.showingStartDate() == null || request.showingEndDate() == null) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng chọn đầy đủ khoảng thời gian chiếu");
 		}
+		if (request.releaseDate() != null && request.showingStartDate().isBefore(request.releaseDate())) {
+			throw new ApiException(HttpStatus.BAD_REQUEST,
+					"Ngày bắt đầu chiếu phải từ ngày phát hành phim trở đi");
+		}
 		if (request.showingEndDate().isBefore(request.showingStartDate())) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Ngày kết thúc chiếu phải bằng hoặc sau ngày bắt đầu chiếu");
 		}
