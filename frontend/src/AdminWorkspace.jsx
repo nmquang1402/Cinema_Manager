@@ -165,6 +165,7 @@ export default function AdminWorkspace() {
   const [showtimeToCancel, setShowtimeToCancel] = useState(null)
   const [showtimeFilters, setShowtimeFilters] = useState({ date: '', cinemaId: '', movieId: '', status: '' })
   const [accountRole, setAccountRole] = useState('ALL')
+  const [posterUploading, setPosterUploading] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -293,6 +294,27 @@ export default function AdminWorkspace() {
       actors: movie.actors || '',
     })
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  async function uploadPoster(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    setError('')
+    setMessage('')
+    setPosterUploading(true)
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      const uploaded = await apiRequest('/api/admin/media', { method: 'POST', body: form })
+      if (!uploaded?.url) throw new Error('Không nhận được đường dẫn ảnh sau khi tải lên.')
+      setMovieForm((current) => ({ ...current, posterUrl: uploaded.url }))
+      setMessage('Đã tải ảnh poster lên.')
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    } finally {
+      setPosterUploading(false)
+      event.target.value = ''
+    }
   }
 
   async function submitCinema(event) {
@@ -443,6 +465,12 @@ export default function AdminWorkspace() {
               <label className="field">Đạo diễn<input value={movieForm.directors} onChange={(event) => setMovieForm({ ...movieForm, directors: event.target.value })} /></label>
               <label className="field">Diễn viên<input value={movieForm.actors} onChange={(event) => setMovieForm({ ...movieForm, actors: event.target.value })} /></label>
               <label className="field">Poster URL<input type="url" value={movieForm.posterUrl} onChange={(event) => setMovieForm({ ...movieForm, posterUrl: event.target.value })} /></label>
+              <label className="field">
+                Tải ảnh poster lên
+                <input type="file" accept="image/jpeg,image/png,image/webp" disabled={posterUploading} onChange={uploadPoster} />
+              </label>
+              {posterUploading && <p className="helper-text">Đang tải ảnh lên…</p>}
+              {movieForm.posterUrl && <img className="movie-poster poster-preview" src={movieForm.posterUrl} alt="Xem trước poster" />}
               <label className="field">Trailer URL<input type="url" value={movieForm.trailerUrl} onChange={(event) => setMovieForm({ ...movieForm, trailerUrl: event.target.value })} /></label>
               <div className="button-row">
                 <button className="submit-button compact" type="submit" disabled={busy}>{movieForm.id ? 'Lưu thay đổi' : 'Thêm phim'}</button>

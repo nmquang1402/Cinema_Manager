@@ -259,6 +259,7 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .status-filter button { min-height: 42px; padding: 0 12px; border: 1px solid #d8d6cf; background: #fff; color: #54564f; cursor: pointer; font: inherit; font-size: 11px; white-space: nowrap; }
 .status-filter button:hover, .status-filter button.active { border-color: #773f2e; background: #773f2e; color: #fff; }
 .poster-placeholder { display: grid; place-items: center; color: #9c806e; font-family: Georgia, 'Times New Roman', serif; letter-spacing: 3px; }
+.poster-preview { width: min(100%, 180px); margin: 8px 0; border: 1px solid var(--line); }
 .summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 20px 0; }
 .summary-grid article { display: grid; gap: 8px; padding: 18px; background: #f7f6f2; }
 .summary-grid span { color: var(--muted); font-size: 11px; }
