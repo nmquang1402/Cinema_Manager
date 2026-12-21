@@ -279,7 +279,7 @@ public class CinemaManagementService {
 	@Transactional
 	public Map<String, Object> createShowtime(ShowtimeRequest request) {
 		Map<String, Object> movie = queryOne("""
-				SELECT duration_minutes,
+				SELECT duration_minutes, release_date,
 					CASE
 						WHEN showing_start_date IS NULL OR showing_end_date IS NULL THEN 'UNSCHEDULED'
 						WHEN CURRENT_DATE < showing_start_date THEN 'COMING_SOON'
@@ -305,6 +305,18 @@ public class CinemaManagementService {
 		LocalDateTime endsAt = startsAt.plusMinutes(((Number) movie.get("duration_minutes")).longValue());
 		if (!startsAt.isAfter(LocalDateTime.now(java.time.Clock.systemUTC()))) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Suất chiếu phải bắt đầu trong tương lai");
+		}
+		Object releaseDate = movie.get("release_date");
+		if (releaseDate != null) {
+			LocalDate releasedOn = releaseDate instanceof java.sql.Date date
+					? date.toLocalDate()
+					: (LocalDate) releaseDate;
+			LocalDateTime releaseStart = releasedOn.atStartOfDay(CINEMA_TIME_ZONE)
+					.withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+			if (startsAt.isBefore(releaseStart)) {
+				throw new ApiException(HttpStatus.BAD_REQUEST,
+						"Thời gian bắt đầu chiếu phải từ ngày phát hành phim trở đi");
+			}
 		}
 		if (jdbcTemplate.queryForObject("""
 				SELECT COUNT(*) FROM showtimes

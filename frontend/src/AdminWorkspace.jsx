@@ -170,6 +170,16 @@ export default function AdminWorkspace() {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const schedulableMovies = movies.filter((movie) => ['NOW_SHOWING', 'COMING_SOON'].includes(movie.status))
+  const selectedShowtimeMovie = schedulableMovies.find(
+    (movie) => String(movie.id) === String(showtimeForm.movieId),
+  )
+  const nowForInput = currentDateTimeLocal()
+  const releaseStartForInput = selectedShowtimeMovie?.release_date
+    ? `${String(selectedShowtimeMovie.release_date).slice(0, 10)}T00:00`
+    : ''
+  const showtimeStartMin = releaseStartForInput && releaseStartForInput > nowForInput
+    ? releaseStartForInput
+    : nowForInput
   const schedulableAuditoriums = auditoriums.filter(
     (room) => room.status === 'ACTIVE' && room.cinema_status === 'ACTIVE',
   )
@@ -586,7 +596,7 @@ export default function AdminWorkspace() {
               {schedulableMovies.length === 0 && <p className="helper-text">Chưa có phim đang chiếu hoặc sắp chiếu để xếp lịch.</p>}
               <label className="field">Phòng<select required value={showtimeForm.auditoriumId} onChange={(event) => setShowtimeForm({ ...showtimeForm, auditoriumId: event.target.value })}><option value="">Chọn phòng đang hoạt động</option>{schedulableAuditoriums.map((room) => <option key={room.id} value={room.id}>{room.cinema_name} · {room.name}</option>)}</select></label>
               {schedulableAuditoriums.length === 0 && <p className="helper-text">Chưa có phòng thuộc rạp đang hoạt động.</p>}
-              <label className="field">Thời gian bắt đầu<input type="datetime-local" min={currentDateTimeLocal()} value={showtimeForm.startsAt} onChange={(event) => setShowtimeForm({ ...showtimeForm, startsAt: event.target.value })} required /></label>
+              <label className="field">Thời gian bắt đầu<input type="datetime-local" min={showtimeStartMin} value={showtimeForm.startsAt} onChange={(event) => setShowtimeForm({ ...showtimeForm, startsAt: event.target.value })} required /></label>
               <div className="form-grid">
                 <label className="field">Giá thường (VND)<input type="number" min="0" value={showtimeForm.regularPriceVnd} onChange={(event) => setShowtimeForm({ ...showtimeForm, regularPriceVnd: event.target.value })} required /></label>
                 <label className="field">Giá VIP (VND)<input type="number" min="0" value={showtimeForm.vipPriceVnd} onChange={(event) => setShowtimeForm({ ...showtimeForm, vipPriceVnd: event.target.value })} required /></label>

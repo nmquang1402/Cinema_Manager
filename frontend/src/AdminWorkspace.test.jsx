@@ -113,3 +113,40 @@ describe('AdminWorkspace movie poster upload', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Không thể tải tệp lên Cloudinary')
   })
 })
+
+describe('AdminWorkspace showtime start date', () => {
+  beforeEach(() => {
+    apiRequest.mockReset()
+    apiRequest.mockImplementation(async (path) => {
+      if (path === '/api/admin/movies') {
+        return [{
+          id: 3,
+          title: 'Phim Sắp Chiếu',
+          status: 'COMING_SOON',
+          duration_minutes: 90,
+          release_date: '2099-05-01',
+          showing_start_date: '2099-05-01',
+          showing_end_date: '2099-06-01',
+        }]
+      }
+      if (path === '/api/admin/auditoriums') {
+        return [{ id: 1, name: 'Phòng 1', cinema_id: 1, cinema_name: 'Rạp 1', cinema_status: 'ACTIVE', status: 'ACTIVE' }]
+      }
+      return []
+    })
+  })
+
+  afterEach(cleanup)
+
+  it('does not allow a showtime to start before the selected movie release date', async () => {
+    render(<AdminWorkspace />)
+    fireEvent.click(screen.getByRole('button', { name: 'Suất chiếu' }))
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/admin/showtimes'))
+
+    const createPanel = screen.getByRole('heading', { name: 'Tạo suất chiếu' }).closest('section')
+    fireEvent.change(within(createPanel).getByLabelText('Phim'), { target: { value: '3' } })
+
+    const startInput = within(createPanel).getByLabelText('Thời gian bắt đầu')
+    expect(startInput).toHaveAttribute('min', '2099-05-01T00:00')
+  })
+})
