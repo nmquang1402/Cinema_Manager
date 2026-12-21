@@ -1,12 +1,15 @@
 package com.cinema.management.booking;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.cinema.management.common.ApiException;
@@ -42,10 +45,22 @@ public class PaymentCallbackController {
 		return Map.of("return_code", 1, "return_message", "success");
 	}
 
-	@PostMapping("/api/payments/sepay/webhook")
+	@PostMapping(value = "/api/payments/sepay/webhook", consumes = MediaType.APPLICATION_JSON_VALUE)
 	public Map<String, Object> sepayWebhook(
 			@RequestHeader(value = "Authorization", required = false) String authorization,
 			@RequestBody Map<String, Object> payload) {
+		return handleSepayWebhook(authorization, payload);
+	}
+
+	@PostMapping(value = "/api/payments/sepay/webhook",
+			consumes = {MediaType.APPLICATION_FORM_URLENCODED_VALUE, MediaType.MULTIPART_FORM_DATA_VALUE})
+	public Map<String, Object> sepayWebhookForm(
+			@RequestHeader(value = "Authorization", required = false) String authorization,
+			@RequestParam Map<String, String> payload) {
+		return handleSepayWebhook(authorization, new LinkedHashMap<>(payload));
+	}
+
+	private Map<String, Object> handleSepayWebhook(String authorization, Map<String, Object> payload) {
 		var notification = paymentProviderService.verifySepayWebhook(authorization, payload);
 		notification.ifPresent(bookingService::confirmProviderPayment);
 		return Map.of("success", true);

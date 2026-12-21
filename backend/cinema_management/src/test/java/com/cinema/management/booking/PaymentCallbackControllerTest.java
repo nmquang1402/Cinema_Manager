@@ -66,4 +66,35 @@ class PaymentCallbackControllerTest {
 		assertEquals(1, confirmed.size());
 		assertEquals("SP12ABCDEF123", confirmed.getFirst().orderId());
 	}
+
+	@Test
+	void sepayWebhookAcceptsFormEncodedPayload() {
+		PaymentProviderService provider = new PaymentProviderService(
+				new ObjectMapper(), RestClient.builder(), "https://cinema.example",
+				"partner", "access", "secret", "12345", "key1", "key2",
+				"Vietcombank", "1017588888", "NGUYEN VAN A", "sepay-key") {
+			@Override
+			public java.util.Optional<ProviderNotification> verifySepayWebhook(
+					String authorization, Map<String, Object> payload) {
+				assertEquals("in", payload.get("transferType"));
+				return java.util.Optional.of(
+						new ProviderNotification("SEPAY", "SP12ABCDEF123", 100000, "FT1", true));
+			}
+		};
+		java.util.List<PaymentProviderService.ProviderNotification> confirmed = new java.util.ArrayList<>();
+		BookingService booking = new BookingService(null, provider, true) {
+			@Override
+			public Map<String, Object> confirmProviderPayment(PaymentProviderService.ProviderNotification notification) {
+				confirmed.add(notification);
+				return Map.of();
+			}
+		};
+		PaymentCallbackController controller = new PaymentCallbackController(provider, booking);
+
+		Map<String, Object> response = controller.sepayWebhookForm(
+				"Apikey sepay-key", Map.of("transferType", "in", "transferAmount", "100000"));
+
+		assertEquals(true, response.get("success"));
+		assertEquals(1, confirmed.size());
+	}
 }

@@ -24,6 +24,7 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import com.cinema.management.auth.SessionExpiryFilter;
 import com.cinema.management.user.UserRepository;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 
 @Configuration
@@ -73,6 +74,7 @@ public class SecurityConfig {
 								"/api/payments/sepay/webhook"))
 				.securityContext(context -> context.securityContextRepository(securityContextRepository))
 				.authorizeHttpRequests(authorize -> authorize
+						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						.requestMatchers("/api/auth/csrf", "/api/auth/register", "/api/auth/login",
 								"/api/auth/password-reset/**", "/api/payments/momo/ipn",
 								"/api/payments/zalopay/callback", "/api/payments/sepay/webhook",
