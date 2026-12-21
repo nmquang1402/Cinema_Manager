@@ -75,7 +75,8 @@ class CounterSalePaymentStatusTest {
 		AtomicBoolean queried = new AtomicBoolean();
 		PaymentProviderService unavailableProvider = new PaymentProviderService(
 				new ObjectMapper(), RestClient.builder(), "https://cinema.example",
-				"partner", "access", "secret", "12345", "key1", "key2") {
+				"partner", "access", "secret", "12345", "key1", "key2",
+				"", "", "", "") {
 			@Override
 			public Optional<ProviderNotification> queryPaymentStatus(String provider, String orderId) {
 				queried.set(true);

@@ -292,7 +292,7 @@ CREATE TABLE IF NOT EXISTS tickets (
 CREATE TABLE IF NOT EXISTS payment_transactions (
     id BIGINT NOT NULL AUTO_INCREMENT,
     booking_id BIGINT NOT NULL,
-    provider ENUM('MOMO', 'ZALOPAY', 'OTHER') NOT NULL,
+    provider ENUM('MOMO', 'ZALOPAY', 'SEPAY', 'OTHER') NOT NULL,
     transaction_type ENUM('PAYMENT') NOT NULL,
     provider_transaction_code VARCHAR(120) NULL,
     amount_vnd BIGINT NOT NULL,

@@ -69,12 +69,14 @@ public class SecurityConfig {
 				.csrf(csrf -> csrf
 						.csrfTokenRepository(csrfRepository)
 						.csrfTokenRequestHandler(csrfRequestHandler)
-						.ignoringRequestMatchers("/api/payments/momo/ipn", "/api/payments/zalopay/callback"))
+						.ignoringRequestMatchers("/api/payments/momo/ipn", "/api/payments/zalopay/callback",
+								"/api/payments/sepay/webhook"))
 				.securityContext(context -> context.securityContextRepository(securityContextRepository))
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers("/api/auth/csrf", "/api/auth/register", "/api/auth/login",
 								"/api/auth/password-reset/**", "/api/payments/momo/ipn",
-								"/api/payments/zalopay/callback", "/actuator/health", "/uploads/**")
+								"/api/payments/zalopay/callback", "/api/payments/sepay/webhook",
+								"/actuator/health", "/uploads/**")
 						.permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/customer/movies", "/api/customer/showtimes",
 								"/api/customer/showtimes/*/seats")

@@ -16,7 +16,8 @@ class PaymentCallbackControllerTest {
 	void momoIpnAcknowledgesWithSuccessJson() {
 		PaymentProviderService provider = new PaymentProviderService(
 				new ObjectMapper(), RestClient.builder(), "https://cinema.example",
-				"partner", "access", "secret", "12345", "key1", "key2") {
+				"partner", "access", "secret", "12345", "key1", "key2",
+				"", "", "", "") {
 			@Override
 			public PaymentProviderService.ProviderNotification verifyMomoNotification(Map<String, Object> request) {
 				return new PaymentProviderService.ProviderNotification("MOMO", "LM-1", 100000, "123", true);
@@ -34,5 +35,35 @@ class PaymentCallbackControllerTest {
 
 		assertEquals(200, response.getStatusCode().value());
 		assertEquals(0, ((Map<?, ?>) response.getBody()).get("resultCode"));
+	}
+
+	@Test
+	void sepayWebhookConfirmsPaymentAndAcknowledgesWithSuccessJson() {
+		PaymentProviderService provider = new PaymentProviderService(
+				new ObjectMapper(), RestClient.builder(), "https://cinema.example",
+				"partner", "access", "secret", "12345", "key1", "key2",
+				"Vietcombank", "1017588888", "NGUYEN VAN A", "sepay-key") {
+			@Override
+			public java.util.Optional<ProviderNotification> verifySepayWebhook(
+					String authorization, Map<String, Object> payload) {
+				return java.util.Optional.of(
+						new ProviderNotification("SEPAY", "SP12ABCDEF123", 100000, "FT1", true));
+			}
+		};
+		java.util.List<PaymentProviderService.ProviderNotification> confirmed = new java.util.ArrayList<>();
+		BookingService booking = new BookingService(null, provider, true) {
+			@Override
+			public Map<String, Object> confirmProviderPayment(PaymentProviderService.ProviderNotification notification) {
+				confirmed.add(notification);
+				return Map.of();
+			}
+		};
+		PaymentCallbackController controller = new PaymentCallbackController(provider, booking);
+
+		Map<String, Object> response = controller.sepayWebhook("Apikey sepay-key", Map.of());
+
+		assertEquals(true, response.get("success"));
+		assertEquals(1, confirmed.size());
+		assertEquals("SP12ABCDEF123", confirmed.getFirst().orderId());
 	}
 }

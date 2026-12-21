@@ -62,6 +62,30 @@ public class BookingService {
 				jdbcTemplate.execute(sql);
 			}
 		}
+		ensureSepayProviderType();
+	}
+
+	private void ensureSepayProviderType() {
+		String columnType = jdbcTemplate.query("""
+				SELECT DATA_TYPE FROM information_schema.columns
+				WHERE LOWER(table_name) = 'payment_transactions'
+					AND LOWER(column_name) = 'provider'
+				""", resultSet -> resultSet.next() ? resultSet.getString(1) : null);
+		if (columnType == null || !"enum".equalsIgnoreCase(columnType)) {
+			return;
+		}
+		String definition = jdbcTemplate.query("""
+				SELECT COLUMN_TYPE FROM information_schema.columns
+				WHERE LOWER(table_name) = 'payment_transactions'
+					AND LOWER(column_name) = 'provider'
+				""", resultSet -> resultSet.next() ? resultSet.getString(1) : "");
+		if (definition != null && definition.toUpperCase(Locale.ROOT).contains("'SEPAY'")) {
+			return;
+		}
+		jdbcTemplate.execute("""
+				ALTER TABLE payment_transactions
+				MODIFY COLUMN provider ENUM('MOMO', 'ZALOPAY', 'SEPAY', 'OTHER') NOT NULL
+				""");
 	}
 
 	private void ensureCounterSaleSeatsHeld(long bookingId) {
@@ -497,11 +521,13 @@ public class BookingService {
 			return paymentById(((Number) existing.get("id")).longValue());
 		}
 		String token = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
-		String code = "MOMO".equals(provider)
-				? "LM-" + bookingId + "-" + token
-				: java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"))
-						.format(java.time.format.DateTimeFormatter.ofPattern("yyMMdd"))
-						+ "_" + bookingId + "_" + token;
+		String code = switch (provider) {
+			case "MOMO" -> "LM-" + bookingId + "-" + token;
+			case "SEPAY" -> "SP" + bookingId + token;
+			default -> java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"))
+					.format(java.time.format.DateTimeFormatter.ofPattern("yyMMdd"))
+					+ "_" + bookingId + "_" + token;
+		};
 		long amount = ((Number) booking.get("total_amount_vnd")).longValue();
 		KeyHolder key = new GeneratedKeyHolder();
 		jdbcTemplate.update(connection -> {
@@ -639,7 +665,7 @@ public class BookingService {
 
 	private static String paymentProvider(String requestedProvider) {
 		String provider = requestedProvider.trim().toUpperCase(Locale.ROOT);
-		if (!Set.of("MOMO", "ZALOPAY").contains(provider)) {
+		if (!Set.of("MOMO", "ZALOPAY", "SEPAY").contains(provider)) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Phương thức thanh toán không hợp lệ");
 		}
 		return provider;

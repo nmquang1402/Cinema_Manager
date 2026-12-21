@@ -191,7 +191,7 @@ export default function CustomerWorkspace({
         <div className="workspace-columns">
           <section className="panel">
             <div className="panel-heading">
-              <div><p className="eyebrow">CHỌN NỘI DUNG</p><h2>Phim & suất chiếu</h2></div>
+              <div><h2>Đặt vé xem phim</h2><p>Chọn phim và suất chiếu để đặt vé</p></div>
             </div>
             <label className="field">
               Phim
@@ -283,7 +283,7 @@ export default function CustomerWorkspace({
 
       {tab === 'bookings' && (
         <section className="panel">
-          <div className="panel-heading"><div><p className="eyebrow">TÀI KHOẢN CỦA BẠN</p><h2>Đơn đặt vé</h2></div></div>
+          <div className="panel-heading"><div><h2>Đơn đặt vé</h2><p>Thanh toán vé đã đặt của bạn</p></div></div>
           <div className="record-list">
             {bookings.map((booking) => (
               <article className="record-card" key={booking.id}>
@@ -316,7 +316,7 @@ export default function CustomerWorkspace({
 
       {tab === 'tickets' && (
         <section className="panel">
-          <div className="panel-heading"><div><p className="eyebrow">MÃ VÉ</p><h2>Vé của tôi</h2></div></div>
+          <div className="panel-heading"><div><h2>Vé của tôi</h2><p>Thông tin vé đã mua</p></div></div>
           <div className="record-list">
             {tickets.map((ticket) => (
               <article className="record-card" key={ticket.ticket_id}>
@@ -334,7 +334,7 @@ export default function CustomerWorkspace({
 
       {tab === 'favorites' && (
         <section className="panel">
-          <div className="panel-heading"><div><p className="eyebrow">DANH SÁCH CỦA BẠN</p><h2>Phim đã lưu</h2></div></div>
+          <div className="panel-heading"><div><h2>Phim đã lưu</h2><p>Các bộ phim yêu thích của bạn</p></div></div>
           <div className="movie-grid">
             {favorites.map((movie) => (
               <article className="movie-card" key={movie.id}>
@@ -355,5 +355,6 @@ export default function CustomerWorkspace({
         </section>
       )}
     </div>
+    
   )
 }

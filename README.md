@@ -60,7 +60,7 @@ API dùng session cookie `JSESSIONID` và CSRF. Gọi `GET /api/auth/csrf` trư�
 - Tài khoản: `GET /api/admin/users`, `GET /api/admin/customers`, `PATCH /api/admin/users/{userId}/status` với `{ "locked": true }` hoặc `false`. Khóa tài khoản sẽ hủy các lượt giữ ghế chưa thanh toán.
 - Nhân viên: `GET /api/admin/staff`, `POST /api/admin/staff`, `PUT /api/admin/staff/{userId}`. Mật khẩu tạm chỉ được trả về một lần khi tạo nhân viên; phân quyền STAFF và tạo hồ sơ nhân viên được thực hiện cùng lúc.
 - Phim: `GET/POST /api/admin/movies`, `PUT/DELETE /api/admin/movies/{movieId}`. Khi thêm/sửa, chọn ngày bắt đầu và kết thúc chiếu thay vì trạng thái. Backend tự tính trạng thái: trước ngày bắt đầu là sắp chiếu, trong cả hai ngày biên của khoảng chiếu là đang chiếu, sau ngày kết thúc là đã hết đợt chiếu. Phim chưa có khoảng chiếu sẽ ở trạng thái “Chưa xếp lịch chiếu” và không xuất hiện trong danh sách đặt vé; quản trị viên cần thêm khoảng ngày. Dữ liệu genre, đạo diễn, diễn viên gửi cùng nội dung phim.
-- Ảnh/video: `POST /api/admin/media` dạng `multipart/form-data` với field `file`; trả về URL để gán vào `posterUrl` hoặc `trailerUrl`. Ảnh tối đa 10 MB, video tối đa 100 MB. Tệp được lưu trong volume `media_uploads`.
+- Ảnh/video: `POST /api/admin/media` dạng `multipart/form-data` với field `file`; trả về URL để gán vào `posterUrl` hoặc `trailerUrl`. Ảnh tối đa 10 MB, video tối đa 100 MB. Khi cấu hình `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` (và tùy chọn `CLOUDINARY_FOLDER`) trong `.env`, tệp được tải lên Cloudinary và trả URL HTTPS; nếu chưa cấu hình, tệp được lưu trong volume `media_uploads` như trước.
 - Rạp/phòng/ghế: `GET/POST /api/admin/cinemas`, `PUT /api/admin/cinemas/{id}`; `GET/POST /api/admin/auditoriums`, `GET/PUT /api/admin/auditoriums/{id}`, `GET /api/admin/auditoriums/{id}/seats`, `PUT /api/admin/seats/{seatId}/type`. Khi tạo phòng, gửi `cinemaId`, số hàng/cột và danh sách `vipSeats` (ví dụ `["A1", "A2"]`).
 - Suất chiếu: `GET/POST /api/admin/showtimes`, `DELETE /api/admin/showtimes/{id}` để hủy. API từ chối lịch trùng trong cùng phòng; suất đã bán vé không thể bị hủy qua thao tác này.
 - Báo cáo: `GET /api/admin/reports/revenue?from=2026-11-01&to=2026-11-30`, gồm tổng doanh thu, theo ngày và theo phim. Báo cáo chỉ tính giao dịch vé rạp thành công; giao dịch chuyển nhượng demo không được tính là doanh thu rạp.
@@ -86,7 +86,7 @@ Giao diện đã nối với các API nghiệp vụ:
 - Nhân viên tra cứu vé, check-in, bắt đầu/kết thúc ca làm và bán vé tại quầy cho khách không có tài khoản. Khi bắt đầu ca, chọn rạp được quản trị viên phân công.
 - Quản trị viên thêm/sửa/xóa phim, tạo rạp/phòng/sơ đồ ghế/suất chiếu, xem và khóa/mở khóa tài khoản, tạo nhân viên và xem báo cáo doanh thu.
 
-Trang chủ đọc danh mục phim từ database; vì vậy khi database chưa có phim, trang sẽ hiển thị trạng thái rỗng thay vì dữ liệu giả. Quản trị viên cần tạo phim, rạp, phòng và suất chiếu trước khi khách có thể đặt vé. Phòng mới mặc định có sơ đồ 5 hàng × 6 ghế (30 ghế); có thể chỉnh kích thước khi tạo. Form phim hiện nhận URL poster/trailer; API upload tệp riêng chưa có giao diện trong bản này.
+Trang chủ đọc danh mục phim từ database; vì vậy khi database chưa có phim, trang sẽ hiển thị trạng thái rỗng thay vì dữ liệu giả. Quản trị viên cần tạo phim, rạp, phòng và suất chiếu trước khi khách có thể đặt vé. Phòng mới mặc định có sơ đồ 5 hàng × 6 ghế (30 ghế); có thể chỉnh kích thước khi tạo. Form phim có ô nhập URL poster/trailer và nút tải ảnh poster lên (gọi `POST /api/admin/media`).
 
 ## GitHub và triển khai server
 
@@ -111,6 +111,9 @@ Thêm các GitHub Actions secrets sau:
 - ZaloPay: `ZALOPAY_APP_ID`, `ZALOPAY_KEY1`, `ZALOPAY_KEY2`. Với tài khoản trial sandbox công khai của ZaloPay có thể dùng `ZALOPAY_APP_ID=554`, `ZALOPAY_KEY1=8NdU5pG5R2spGHGhyO99HN1OhD8IQJBn`, `ZALOPAY_KEY2=uUfsWgfLkRLzq6W2uNXTCxrfxs51auny`; khi triển khai chính thức phải thay bằng khóa của merchant.
 - `PAYMENT_PUBLIC_BASE_URL`: URL public của ứng dụng, ví dụ `https://cinema.example.com` (không thêm `/` cuối). URL này cần truy cập được từ Internet để nhà cung cấp gọi `/api/payments/momo/ipn` và `/api/payments/zalopay/callback`; khi thử local, dùng HTTPS tunnel và khai báo URL tunnel làm biến này.
 - `PAYMENT_SIMULATION_ENABLED`: đặt `false` ở production để tắt endpoint mô phỏng thanh toán. Compose production mặc định đã tắt, Compose local mặc định bật.
+- SePay (chuyển khoản QR VietQR): `SEPAY_BANK_CODE` (ví dụ `Vietcombank`), `SEPAY_ACCOUNT_NUMBER`, `SEPAY_ACCOUNT_HOLDER`, `SEPAY_WEBHOOK_API_KEY` (API Key của webhook tạo trong SePay). Trong SePay tạo webhook trỏ tới `<PAYMENT_PUBLIC_BASE_URL>/api/payments/sepay/webhook`, chọn xác thực **API Key**. Mã chuyển khoản có dạng `SP<bookingId><token>` và được ghi rõ trên màn hình thanh toán; webhook chỉ xác nhận giao dịch `in` có mã này và số tiền khớp.
+
+Có thể demo SePay không cần chuyển tiền thật: bật **Test Mode** trên my.sepay.vn, tạo webhook Test Mode với API key riêng, tạo đơn trên web rồi vào **Giao dịch → Mô phỏng giao dịch**, nhập đúng số tiền và nội dung `SP...` để SePay bắn webhook về backend. Nếu tài khoản chưa bật Test Mode, dùng nút **Gửi thử** trong webhook hoặc chuyển khoản thật một khoản nhỏ với nội dung là mã `SP...`.
 
 Callback không thể đến `localhost` từ sandbox bên ngoài. Giá trị mặc định trong Compose chỉ giúp ứng dụng khởi động; cần đặt URL public trước khi thử thanh toán. Môi trường provider, thông tin đăng nhập và callback cần được thiết lập trong dashboard sandbox theo hướng dẫn mới nhất của MoMo/ZaloPay. Việc thanh toán sandbox chưa xác minh được đến đầu-cuối nếu chưa có thông tin sandbox hợp lệ.
 
@@ -129,6 +132,3 @@ docker compose exec -T mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$
 Sau khi lệnh hoàn tất thành công, mới triển khai/cập nhật backend. Script có thể chạy lại và giữ nguyên các đơn/vé hiện có; không xóa volume hoặc khởi tạo lại database.
 
 MySQL không hỗ trợ mở trực tiếp volume đã khởi tạo bằng 8.4 trên 8.0. Khi chuyển phiên bản, cần dump bằng MySQL 8.4 rồi import vào volume 8.0 mới; giữ volume cũ cho tới khi xác minh dữ liệu và ứng dụng hoạt động bình thường.
-
-Admin: admin.test@lotte.local     AdminTest123!
-Staff: staff.test@lotte.local     StaffTest123!

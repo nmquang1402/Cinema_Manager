@@ -36,7 +36,11 @@ class PaymentProviderServiceTest {
 				"momo-secret",
 				"12345",
 				"zalopay-key1",
-				"zalopay-key2");
+				"zalopay-key2",
+				"Vietcombank",
+				"1017588888",
+				"NGUYEN VAN A",
+				"sepay-webhook-key");
 	}
 
 	@Test
@@ -230,5 +234,91 @@ class PaymentProviderServiceTest {
 		assertEquals(120000, notification.amount());
 		assertEquals("400012345", notification.providerTransactionId());
 		assertTrue(notification.successful());
+	}
+
+	@Test
+	void createsSepayVietQrImageWithAmountAndPaymentCode() {
+		Map<String, Object> payment = service.createPayment("SEPAY", "SP12ABCDEF123", "LM-1", 120000, 7);
+
+		assertEquals("", payment.get("qrPayload"));
+		assertEquals("", payment.get("checkoutUrl"));
+		assertEquals(
+				"https://vietqr.app/img?acc=1017588888&bank=Vietcombank&amount=120000"
+						+ "&des=SP12ABCDEF123&template=compact",
+				payment.get("qrImageUrl"));
+	}
+
+	@Test
+	void rejectsSepayPaymentWhenConfigurationIsMissing() {
+		PaymentProviderService unconfigured = new PaymentProviderService(
+				new ObjectMapper(), RestClient.builder(), "https://cinema.example",
+				"partner", "access", "secret", "12345", "key1", "key2",
+				"", "", "", "");
+
+		ApiException exception = assertThrows(ApiException.class,
+				() -> unconfigured.createPayment("SEPAY", "SP12ABCDEF123", "LM-1", 120000, 7));
+
+		assertEquals(503, exception.getStatus().value());
+	}
+
+	@Test
+	void verifiesSepayWebhookWithApiKeyAndExtractsPaymentCode() {
+		Map<String, Object> payload = new LinkedHashMap<>();
+		payload.put("id", 92704);
+		payload.put("gateway", "Vietcombank");
+		payload.put("transferType", "in");
+		payload.put("transferAmount", 120000);
+		payload.put("content", "sp12abcdef123 chuyen tien");
+		payload.put("code", "SEVN63DC8E5C");
+		payload.put("referenceCode", "FT24012345678");
+
+		var notification = service.verifySepayWebhook("Apikey sepay-webhook-key", payload);
+
+		assertTrue(notification.isPresent());
+		assertEquals("SEPAY", notification.get().provider());
+		assertEquals("SP12ABCDEF123", notification.get().orderId());
+		assertEquals(120000, notification.get().amount());
+		assertEquals("FT24012345678", notification.get().providerTransactionId());
+		assertTrue(notification.get().successful());
+	}
+
+	@Test
+	void verifiesSepayWebhookFallingBackToCodeField() {
+		Map<String, Object> payload = new LinkedHashMap<>();
+		payload.put("id", 92705);
+		payload.put("transferType", "in");
+		payload.put("transferAmount", 90000);
+		payload.put("content", "chuyen tien");
+		payload.put("code", "SP12ABCDEF123");
+		payload.put("referenceCode", "");
+
+		var notification = service.verifySepayWebhook("Apikey sepay-webhook-key", payload);
+
+		assertTrue(notification.isPresent());
+		assertEquals("SP12ABCDEF123", notification.get().orderId());
+		assertEquals("92705", notification.get().providerTransactionId());
+	}
+
+	@Test
+	void ignoresSepayOutgoingTransferAndContentWithoutPaymentCode() {
+		Map<String, Object> outgoing = new LinkedHashMap<>();
+		outgoing.put("transferType", "out");
+		outgoing.put("transferAmount", 120000);
+		outgoing.put("content", "SP12ABCDEF123");
+		Map<String, Object> unrelated = new LinkedHashMap<>();
+		unrelated.put("transferType", "in");
+		unrelated.put("transferAmount", 120000);
+		unrelated.put("content", "tien an sang");
+
+		assertTrue(service.verifySepayWebhook("Apikey sepay-webhook-key", outgoing).isEmpty());
+		assertTrue(service.verifySepayWebhook("Apikey sepay-webhook-key", unrelated).isEmpty());
+	}
+
+	@Test
+	void rejectsSepayWebhookWithInvalidApiKey() {
+		ApiException exception = assertThrows(ApiException.class,
+				() -> service.verifySepayWebhook("Apikey wrong-key", Map.of("transferType", "in")));
+
+		assertEquals(401, exception.getStatus().value());
 	}
 }

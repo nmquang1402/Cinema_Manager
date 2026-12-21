@@ -74,6 +74,26 @@ describe('PaymentCheckout', () => {
     expect(navigateToPayment).toHaveBeenCalledWith('/customer/payment?bookingId=17&paymentId=94')
   })
 
+  it('shows the SePay VietQR image and transfer content without a checkout link', async () => {
+    apiRequest.mockResolvedValue({
+      id: 95,
+      booking_id: 17,
+      provider: 'SEPAY',
+      status: 'PENDING',
+      provider_transaction_code: 'SP17ABCDEF123',
+      qr_payload: '',
+      qr_image_url: 'https://vietqr.app/img?acc=1017588888&bank=Vietcombank&amount=120000&des=SP17ABCDEF123&template=compact',
+      checkout_url: '',
+    })
+
+    render(<PaymentCheckout booking={booking} paymentId={95} />)
+
+    expect(await screen.findByRole('img', { name: 'Mã QR thanh toán SePay' }))
+      .toHaveAttribute('src', expect.stringContaining('vietqr.app/img'))
+    expect(screen.getByText('SP17ABCDEF123')).toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
   it('shows an explicit error when the payment belongs to a different booking', async () => {
     apiRequest.mockResolvedValue({
       id: 93,

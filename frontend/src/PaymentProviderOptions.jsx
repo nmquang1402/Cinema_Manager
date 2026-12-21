@@ -4,6 +4,7 @@ import { apiRequest, errorMessage } from './api.js'
 const providers = [
   ['MOMO', 'MoMo'],
   ['ZALOPAY', 'ZaloPay'],
+  ['SEPAY', 'Chuyển khoản QR (SePay)'],
 ]
 
 export default function PaymentProviderOptions({

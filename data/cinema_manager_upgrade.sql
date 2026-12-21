@@ -102,3 +102,15 @@ SET @upgrade_sql = IF(@upgrade_count > 0,
 PREPARE upgrade_stmt FROM @upgrade_sql;
 EXECUTE upgrade_stmt;
 DEALLOCATE PREPARE upgrade_stmt;
+
+SET @upgrade_count = (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'payment_transactions'
+        AND column_name = 'provider' AND column_type LIKE '%''SEPAY''%'
+);
+SET @upgrade_sql = IF(@upgrade_count = 0,
+    'ALTER TABLE payment_transactions MODIFY COLUMN provider ENUM(''MOMO'', ''ZALOPAY'', ''SEPAY'', ''OTHER'') NOT NULL',
+    'SELECT 1');
+PREPARE upgrade_stmt FROM @upgrade_sql;
+EXECUTE upgrade_stmt;
+DEALLOCATE PREPARE upgrade_stmt;

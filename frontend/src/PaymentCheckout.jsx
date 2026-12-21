@@ -107,7 +107,9 @@ export default function PaymentCheckout({
     ? 'MoMo'
     : payment?.provider === 'ZALOPAY'
       ? 'ZaloPay'
-      : payment?.provider || 'nhà cung cấp'
+      : payment?.provider === 'SEPAY'
+        ? 'SePay'
+        : payment?.provider || 'nhà cung cấp'
   const hasQr = Boolean(presentation.qrImageUrl || presentation.qrPayload)
   const hasCheckout = Boolean(presentation.checkoutUrl)
 
@@ -132,6 +134,11 @@ export default function PaymentCheckout({
           </p>
           {qrDataUrl && (
             <img className="payment-qr-image" src={qrDataUrl} alt={`Mã QR thanh toán ${providerName}`} />
+          )}
+          {payment.provider === 'SEPAY' && payment.provider_transaction_code && (
+            <p className="helper-text">
+              Nội dung chuyển khoản: <strong>{payment.provider_transaction_code}</strong>
+            </p>
           )}
           {qrError && <p className="form-message error-message" role="alert">{qrError}</p>}
           {!hasQr && !hasCheckout && (

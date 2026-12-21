@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.cinema.management.common.ApiException;
@@ -39,5 +40,14 @@ public class PaymentCallbackController {
 		var notification = paymentProviderService.verifyZaloPayNotification(json, signature);
 		bookingService.confirmProviderPayment(notification);
 		return Map.of("return_code", 1, "return_message", "success");
+	}
+
+	@PostMapping("/api/payments/sepay/webhook")
+	public Map<String, Object> sepayWebhook(
+			@RequestHeader(value = "Authorization", required = false) String authorization,
+			@RequestBody Map<String, Object> payload) {
+		var notification = paymentProviderService.verifySepayWebhook(authorization, payload);
+		notification.ifPresent(bookingService::confirmProviderPayment);
+		return Map.of("success", true);
 	}
 }

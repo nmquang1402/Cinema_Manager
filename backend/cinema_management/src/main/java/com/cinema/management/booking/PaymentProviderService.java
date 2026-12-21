@@ -1,6 +1,7 @@
 package com.cinema.management.booking;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
@@ -11,6 +12,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -37,6 +40,9 @@ public class PaymentProviderService {
 	private static final String ZALOPAY_QUERY_URL = "https://sb-openapi.zalopay.vn/v2/query";
 	private static final DateTimeFormatter ZALOPAY_DATE = DateTimeFormatter.ofPattern("yyMMdd")
 			.withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
+	private static final String SEPAY_QR_IMAGE_URL = "https://vietqr.app/img";
+	private static final Pattern SEPAY_PAYMENT_CODE = Pattern.compile(
+			"(?i)(?<![A-Z0-9])SP[0-9A-Z]{6,}(?![A-Z0-9])");
 
 	private final RestClient restClient;
 	private final ObjectMapper objectMapper;
@@ -47,6 +53,10 @@ public class PaymentProviderService {
 	private final String zalopayAppId;
 	private final String zalopayKey1;
 	private final String zalopayKey2;
+	private final String sepayBankCode;
+	private final String sepayAccountNumber;
+	private final String sepayAccountHolder;
+	private final String sepayWebhookApiKey;
 
 	public PaymentProviderService(
 			ObjectMapper objectMapper,
@@ -57,7 +67,11 @@ public class PaymentProviderService {
 			@Value("${app.payment.momo.secret-key:}") String momoSecretKey,
 			@Value("${app.payment.zalopay.app-id:}") String zalopayAppId,
 			@Value("${app.payment.zalopay.key1:}") String zalopayKey1,
-			@Value("${app.payment.zalopay.key2:}") String zalopayKey2) {
+			@Value("${app.payment.zalopay.key2:}") String zalopayKey2,
+			@Value("${app.payment.sepay.bank-code:}") String sepayBankCode,
+			@Value("${app.payment.sepay.account-number:}") String sepayAccountNumber,
+			@Value("${app.payment.sepay.account-holder:}") String sepayAccountHolder,
+			@Value("${app.payment.sepay.webhook-api-key:}") String sepayWebhookApiKey) {
 		this.restClient = restClientBuilder.build();
 		this.objectMapper = objectMapper;
 		this.publicBaseUrl = trimTrailingSlash(publicBaseUrl);
@@ -67,6 +81,10 @@ public class PaymentProviderService {
 		this.zalopayAppId = zalopayAppId;
 		this.zalopayKey1 = zalopayKey1;
 		this.zalopayKey2 = zalopayKey2;
+		this.sepayBankCode = sepayBankCode;
+		this.sepayAccountNumber = sepayAccountNumber;
+		this.sepayAccountHolder = sepayAccountHolder;
+		this.sepayWebhookApiKey = sepayWebhookApiKey;
 	}
 
 	public Map<String, Object> createPayment(
@@ -74,6 +92,7 @@ public class PaymentProviderService {
 		return switch (provider) {
 			case "MOMO" -> createMomoPayment(orderId, bookingCode, amount);
 			case "ZALOPAY" -> createZaloPayPayment(orderId, bookingCode, amount, userId);
+			case "SEPAY" -> createSepayPayment(orderId, amount);
 			default -> throw new ApiException(HttpStatus.BAD_REQUEST, "Phương thức thanh toán không hợp lệ");
 		};
 	}
@@ -205,6 +224,77 @@ public class PaymentProviderService {
 				text(response.get("qr_image_url")),
 				text(response.get("order_url")),
 				"ZaloPay");
+	}
+
+	private Map<String, Object> createSepayPayment(String orderId, long amount) {
+		requireConfigured(sepayBankCode, sepayAccountNumber, sepayAccountHolder, "SePay");
+		if (orderId == null || !orderId.matches("[A-Za-z0-9]{6,50}")) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Mã thanh toán SePay không hợp lệ");
+		}
+		String qrImageUrl = SEPAY_QR_IMAGE_URL
+				+ "?acc=" + encode(sepayAccountNumber)
+				+ "&bank=" + encode(sepayBankCode)
+				+ "&amount=" + amount
+				+ "&des=" + encode(orderId)
+				+ "&template=compact";
+		return Map.of(
+				"qrPayload", "",
+				"qrImageUrl", qrImageUrl,
+				"checkoutUrl", "");
+	}
+
+	private static String encode(String value) {
+		return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+	}
+
+	/**
+	 * Extracts a SePay payment code (SP...) from the free-form transfer content.
+	 */
+	public static Optional<String> extractSepayPaymentCode(String content) {
+		if (content == null || content.isBlank()) {
+			return Optional.empty();
+		}
+		Matcher matcher = SEPAY_PAYMENT_CODE.matcher(content.toUpperCase(java.util.Locale.ROOT));
+		return matcher.find() ? Optional.of(matcher.group()) : Optional.empty();
+	}
+
+	/**
+	 * Verifies the incoming SePay webhook and maps an incoming bank transfer to a payment
+	 * notification. Only money-in transfers carrying a valid payment code are relevant.
+	 */
+	public Optional<ProviderNotification> verifySepayWebhook(
+			String authorization, Map<String, Object> payload) {
+		requireConfigured(sepayBankCode, sepayAccountNumber, sepayAccountHolder, "SePay");
+		if (sepayWebhookApiKey.isBlank()) {
+			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+					"Chưa cấu hình khóa webhook SePay");
+		}
+		String expected = "Apikey " + sepayWebhookApiKey;
+		if (authorization == null || !MessageDigest.isEqual(
+				expected.getBytes(StandardCharsets.UTF_8),
+				authorization.getBytes(StandardCharsets.UTF_8))) {
+			throw new ApiException(HttpStatus.UNAUTHORIZED, "Không xác thực được webhook SePay");
+		}
+		if (!"in".equalsIgnoreCase(text(payload.get("transferType")))) {
+			return Optional.empty();
+		}
+		String content = text(payload.get("content"));
+		String code = text(payload.get("code"));
+		Optional<String> paymentCode = extractSepayPaymentCode(content)
+				.or(() -> extractSepayPaymentCode(code));
+		if (paymentCode.isEmpty()) {
+			return Optional.empty();
+		}
+		long amount = number(payload.get("transferAmount"));
+		if (amount <= 0) {
+			return Optional.empty();
+		}
+		String reference = text(payload.get("referenceCode"));
+		if (reference.isBlank()) {
+			reference = text(payload.get("id"));
+		}
+		return Optional.of(new ProviderNotification(
+				"SEPAY", paymentCode.get(), amount, reference, true));
 	}
 
 	private Map<String, Object> normalizePaymentResponse(

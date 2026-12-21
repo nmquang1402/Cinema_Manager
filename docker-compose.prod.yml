@@ -15,6 +15,8 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+    ports:
+      - "127.0.0.1:3306:3306"
 
   backend:
     image: ${IMAGE_NAME:?Set IMAGE_NAME}-backend:${IMAGE_TAG:-latest}
@@ -42,6 +44,10 @@ services:
       ZALOPAY_APP_ID: ${ZALOPAY_APP_ID:-}
       ZALOPAY_KEY1: ${ZALOPAY_KEY1:-}
       ZALOPAY_KEY2: ${ZALOPAY_KEY2:-}
+      SEPAY_BANK_CODE: ${SEPAY_BANK_CODE:-}
+      SEPAY_ACCOUNT_NUMBER: ${SEPAY_ACCOUNT_NUMBER:-}
+      SEPAY_ACCOUNT_HOLDER: ${SEPAY_ACCOUNT_HOLDER:-}
+      SEPAY_WEBHOOK_API_KEY: ${SEPAY_WEBHOOK_API_KEY:-}
       PAYMENT_SIMULATION_ENABLED: ${PAYMENT_SIMULATION_ENABLED:-false}
       SERVER_FORWARD_HEADERS_STRATEGY: framework
     depends_on:

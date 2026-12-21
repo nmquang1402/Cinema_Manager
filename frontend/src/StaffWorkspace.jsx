@@ -324,16 +324,22 @@ export default function StaffWorkspace() {
                     <button className="secondary-button" type="button" disabled={busy} onClick={confirmCash}>Xác nhận đã nhận tiền mặt</button>
                     <button className="secondary-button" type="button" disabled={busy} onClick={() => createPayment('MOMO')}>Thanh toán MoMo</button>
                     <button className="secondary-button" type="button" disabled={busy} onClick={() => createPayment('ZALOPAY')}>Thanh toán ZaloPay</button>
+                    <button className="secondary-button" type="button" disabled={busy} onClick={() => createPayment('SEPAY')}>Chuyển khoản QR (SePay)</button>
                   </div>
                 </div>
               )}
               {payment && (
                 <div className="counter-payment-status" aria-live="polite">
-                  <strong>{payment.provider === 'MOMO' ? 'MoMo' : 'ZaloPay'} · {payment.status}</strong>
+                  <strong>{payment.provider === 'MOMO' ? 'MoMo' : payment.provider === 'SEPAY' ? 'SePay' : 'ZaloPay'} · {payment.status}</strong>
                   {payment.status === 'PENDING' && (
                     <>
                       <p className="helper-text">Đang chờ nhà cung cấp xác nhận. Chưa phát hành vé.</p>
                       {qrDataUrl && <img className="counter-payment-qr" src={qrDataUrl} alt="Mã QR thanh toán" />}
+                      {payment.provider === 'SEPAY' && payment.provider_transaction_code && (
+                        <p className="helper-text">
+                          Nội dung chuyển khoản: <strong>{payment.provider_transaction_code}</strong>
+                        </p>
+                      )}
                       {paymentPresentation.checkoutUrl && (
                         <a className="submit-button compact button-link" href={paymentPresentation.checkoutUrl} target="_blank" rel="noreferrer">
                           Mở trang thanh toán
