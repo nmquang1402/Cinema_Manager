@@ -54,12 +54,13 @@ describe('CustomerWorkspace payment selection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thanh toán' }))
 
     expect(screen.queryByRole('img', { name: /mã qr/i })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'MoMo' }))
+    expect(screen.queryByRole('button', { name: 'MoMo' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'ZaloPay' }))
 
     await waitFor(() => {
       expect(apiRequest).toHaveBeenCalledWith('/api/customer/bookings/17/payments', {
         method: 'POST',
-        body: JSON.stringify({ provider: 'MOMO' }),
+        body: JSON.stringify({ provider: 'ZALOPAY' }),
       })
     })
     expect(navigate).toHaveBeenCalledWith('/customer/payment?bookingId=17&paymentId=93')

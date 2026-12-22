@@ -351,7 +351,6 @@ export default function StaffWorkspace() {
                   <p className="helper-text">Chọn phương thức sau khi xác nhận thông tin đơn.</p>
                   <div className="button-row">
                     <button className="secondary-button" type="button" disabled={busy} onClick={confirmCash}>Xác nhận đã nhận tiền mặt</button>
-                    <button className="secondary-button" type="button" disabled={busy} onClick={() => createPayment('MOMO')}>Thanh toán MoMo</button>
                     <button className="secondary-button" type="button" disabled={busy} onClick={() => createPayment('ZALOPAY')}>Thanh toán ZaloPay</button>
                     <button className="secondary-button" type="button" disabled={busy} onClick={() => createPayment('SEPAY')}>Chuyển khoản QR (SePay)</button>
                   </div>

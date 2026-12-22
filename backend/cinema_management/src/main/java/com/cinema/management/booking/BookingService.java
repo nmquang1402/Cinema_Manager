@@ -707,7 +707,7 @@ public class BookingService {
 
 	private static String paymentProvider(String requestedProvider) {
 		String provider = requestedProvider.trim().toUpperCase(Locale.ROOT);
-		if (!Set.of("MOMO", "ZALOPAY", "SEPAY").contains(provider)) {
+		if (!Set.of("ZALOPAY", "SEPAY").contains(provider)) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Phương thức thanh toán không hợp lệ");
 		}
 		return provider;

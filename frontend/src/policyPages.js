@@ -31,7 +31,7 @@ export const policyPages = {
       {
         heading: '4. Giá vé và thanh toán',
         bullets: [
-          'Hệ thống hỗ trợ thanh toán qua MoMo, ZaloPay, SePay (chuyển khoản ngân hàng) và tiền mặt tại quầy đối với vé bán trực tiếp.',
+          'Hệ thống hỗ trợ thanh toán qua ZaloPay, SePay (chuyển khoản ngân hàng) và tiền mặt tại quầy đối với vé bán trực tiếp.',
           'Giao dịch chỉ được xác nhận khi nhà cung cấp thanh toán hoặc hệ thống xác nhận thành công; vé được phát hành sau khi thanh toán thành công.',
           'Bạn có trách nhiệm kiểm tra kỹ thông tin phim, rạp, phòng chiếu, suất chiếu, ghế và số tiền trước khi thanh toán.',
           'Mọi hành vi giả mạo giao dịch, sử dụng thẻ/nguồn tiền trái phép hoặc gây nhiễu quá trình thanh toán đều bị nghiêm cấm.',
@@ -146,7 +146,7 @@ export const policyPages = {
           'Chúng tôi chỉ chia sẻ dữ liệu ở mức tối thiểu cần thiết cho các đối tác sau:',
         ],
         bullets: [
-          'Cổng thanh toán MoMo, ZaloPay, SePay và ngân hàng liên quan để xử lý giao dịch và xác nhận thanh toán.',
+          'Cổng thanh toán ZaloPay, SePay và ngân hàng liên quan để xử lý giao dịch và xác nhận thanh toán.',
           'Dịch vụ lưu trữ hình ảnh Cloudinary đối với ảnh poster/trailer do quản trị viên tải lên.',
           'Dịch vụ trợ lý AI có thể nhận nội dung tin nhắn của bạn để tạo câu trả lời cho ChatBot; vui lòng không nhập thông tin nhạy cảm không cần thiết vào hội thoại.',
           'Cơ quan nhà nước có thẩm quyền khi có yêu cầu hợp pháp theo quy định của pháp luật.',
@@ -273,7 +273,7 @@ export const policyPages = {
       {
         heading: 'Tôi có thể thanh toán bằng cách nào?',
         paragraphs: [
-          'Website hỗ trợ MoMo, ZaloPay và SePay (chuyển khoản QR/ngân hàng). Các kênh khác (nếu có) sẽ được hiển thị khi thanh toán. Vé chỉ được phát hành sau khi hệ thống xác nhận thanh toán thành công.',
+          'Website hỗ trợ ZaloPay và SePay (chuyển khoản QR/ngân hàng). Các kênh khác (nếu có) sẽ được hiển thị khi thanh toán. Vé chỉ được phát hành sau khi hệ thống xác nhận thanh toán thành công.',
         ],
       },
       {
@@ -335,7 +335,7 @@ export const policyPages = {
       {
         heading: 'Dịch vụ và tiện ích',
         bullets: [
-          'Đặt vé trực tuyến, chọn ghế theo sơ đồ phòng chiếu và thanh toán MoMo, ZaloPay, SePay.',
+          'Đặt vé trực tuyến, chọn ghế theo sơ đồ phòng chiếu và thanh toán ZaloPay, SePay.',
           'Giữ ghế tối đa 10 phút trước khi thanh toán; hủy đơn dễ dàng khi chưa thanh toán.',
           'Vé điện tử trong mục "Vé của tôi"; check-in nhanh bằng mã vé hoặc số điện thoại.',
           'ChatBot tư vấn phim, lịch chiếu và hỗ trợ giữ ghế 24/7.',

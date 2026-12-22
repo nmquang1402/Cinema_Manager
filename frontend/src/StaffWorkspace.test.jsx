@@ -126,7 +126,8 @@ async function startQrPayment() {
   fireEvent.click(screen.getByRole('button', { name: 'A1, AVAILABLE' }))
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận thanh toán' }))
   await screen.findByText('Đơn LM-17')
-  fireEvent.click(screen.getByRole('button', { name: 'Thanh toán MoMo' }))
+  expect(screen.queryByRole('button', { name: 'Thanh toán MoMo' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Thanh toán ZaloPay' }))
 }
 
 describe('StaffWorkspace counter payments', () => {
