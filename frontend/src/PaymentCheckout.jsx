@@ -127,7 +127,7 @@ export default function PaymentCheckout({
       {payment && !error && (
         <div className="payment-provider-content">
           <p className="helper-text">
-            Thanh toán qua {providerName} sandbox · Trạng thái: {payment.status === 'SUCCESS'
+            Thanh toán qua {providerName} · Trạng thái: {payment.status === 'SUCCESS'
               ? 'Đã thanh toán'
               : payment.status === 'PENDING'
                 ? 'Đang chờ thanh toán'

@@ -76,7 +76,11 @@ class CounterSalePaymentStatusTest {
 		PaymentProviderService unavailableProvider = new PaymentProviderService(
 				new ObjectMapper(), RestClient.builder(), "https://cinema.example",
 				"partner", "access", "secret", "12345", "key1", "key2",
-				"", "", "", "") {
+				"", "", "", "",
+				"https://test-payment.momo.vn/v2/gateway/api/create",
+				"https://test-payment.momo.vn/v2/gateway/api/query",
+				"https://sb-openapi.zalopay.vn/v2/create",
+				"https://sb-openapi.zalopay.vn/v2/query") {
 			@Override
 			public Optional<ProviderNotification> queryPaymentStatus(String provider, String orderId) {
 				queried.set(true);

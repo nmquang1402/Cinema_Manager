@@ -505,7 +505,7 @@ public class BookingService {
 					confirmProviderPayment(notification.get());
 				}
 			} catch (RuntimeException ignored) {
-				// Keep PENDING so staff polling continues if the sandbox query endpoint is unreachable.
+				// Keep PENDING so staff polling continues if the payment query endpoint is unreachable.
 			}
 		}
 		return staffSalePayment(staffUserId, bookingId, paymentId);
@@ -620,7 +620,7 @@ public class BookingService {
 					return customerBookingPayment(userId, paymentId);
 				}
 			} catch (RuntimeException ignored) {
-				// Keep PENDING so polling continues if the sandbox query endpoint is temporarily unreachable.
+				// Keep PENDING so polling continues if the payment query endpoint is temporarily unreachable.
 			}
 		}
 		return payment;
@@ -738,10 +738,10 @@ public class BookingService {
 				SELECT id, booking_id
 				FROM payment_transactions
 				WHERE provider = ? AND provider_transaction_code = ? AND transaction_type = 'PAYMENT'
-				""", notification.provider(), notification.orderId(), "Không tìm thấy giao dịch sandbox");
+				""", notification.provider(), notification.orderId(), "Không tìm thấy giao dịch thanh toán");
 		Object bookingId = paymentReference.get("booking_id");
 		if (bookingId == null) {
-			throw new ApiException(HttpStatus.BAD_REQUEST, "Giao dịch sandbox không thuộc đơn đặt vé");
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Giao dịch không thuộc đơn đặt vé");
 		}
 		Map<String, Object> booking = one("""
 				SELECT id, status, expires_at, sales_channel FROM bookings WHERE id = ? FOR UPDATE
@@ -751,10 +751,10 @@ public class BookingService {
 				FROM payment_transactions
 				WHERE id = ? AND transaction_type = 'PAYMENT'
 				FOR UPDATE
-				""", paymentReference.get("id"), "Không tìm thấy giao dịch sandbox");
+				""", paymentReference.get("id"), "Không tìm thấy giao dịch thanh toán");
 		if (!notification.provider().equals(payment.get("provider"))
 				|| !notification.orderId().equals(payment.get("provider_transaction_code"))) {
-			throw new ApiException(HttpStatus.BAD_REQUEST, "Thông báo không khớp giao dịch sandbox");
+			throw new ApiException(HttpStatus.BAD_REQUEST, "Thông báo không khớp giao dịch thanh toán");
 		}
 		if (((Number) payment.get("amount_vnd")).longValue() != notification.amount()) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Số tiền thông báo không khớp giao dịch");

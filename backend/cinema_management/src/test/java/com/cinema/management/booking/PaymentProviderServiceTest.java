@@ -40,12 +40,18 @@ class PaymentProviderServiceTest {
 				"Vietcombank",
 				"1017588888",
 				"NGUYEN VAN A",
-				"sepay-webhook-key");
+				"sepay-webhook-key",
+				"https://test-payment.momo.vn/v2/gateway/api/create",
+				"https://test-payment.momo.vn/v2/gateway/api/query",
+				"https://sb-openapi.zalopay.vn/v2/create",
+				"https://sb-openapi.zalopay.vn/v2/query");
 	}
 
 	@Test
 	void createsMomoQrPayloadAndCheckoutUrlSeparately() {
 		mockServer.expect(requestTo("https://test-payment.momo.vn/v2/gateway/api/create"))
+				.andExpect(request -> assertTrue(
+						String.valueOf(request.getHeaders().getFirst("User-Agent")).startsWith("Mozilla/5.0")))
 				.andRespond(withSuccess("""
 						{"resultCode":0,"qrCodeUrl":"000201010212-MOMO-QR","payUrl":"https://pay.momo.vn/order/1"}
 						""", MediaType.APPLICATION_JSON));
@@ -56,6 +62,28 @@ class PaymentProviderServiceTest {
 		assertEquals("https://pay.momo.vn/order/1", payment.get("checkoutUrl"));
 		assertEquals("", payment.get("qrImageUrl"));
 		mockServer.verify();
+	}
+
+	@Test
+	void usesSandboxEndpointsWhenEndpointsAreNotOverridden() {
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+		server.expect(requestTo("https://test-payment.momo.vn/v2/gateway/api/create"))
+				.andExpect(request -> assertTrue(
+						String.valueOf(request.getHeaders().getFirst("User-Agent")).startsWith("Mozilla/5.0")))
+				.andRespond(withSuccess("""
+						{"resultCode":0,"qrCodeUrl":"000201010212-MOMO-QR","payUrl":"https://pay.momo.vn/order/prod"}
+						""", MediaType.APPLICATION_JSON));
+		PaymentProviderService sandbox = new PaymentProviderService(
+				new ObjectMapper(), builder, "https://cinema.example",
+				"partner", "access", "secret", "12345", "key1", "key2",
+				"", "", "", "", "", "", "", "");
+
+		Map<String, Object> payment = sandbox.createPayment("MOMO", "LM-1-PROD", "LM-1", 120000, 7);
+
+		assertEquals("000201010212-MOMO-QR", payment.get("qrPayload"));
+		assertEquals("https://pay.momo.vn/order/prod", payment.get("checkoutUrl"));
+		server.verify();
 	}
 
 	@Test
@@ -253,7 +281,11 @@ class PaymentProviderServiceTest {
 		PaymentProviderService unconfigured = new PaymentProviderService(
 				new ObjectMapper(), RestClient.builder(), "https://cinema.example",
 				"partner", "access", "secret", "12345", "key1", "key2",
-				"", "", "", "");
+				"", "", "", "",
+				"https://test-payment.momo.vn/v2/gateway/api/create",
+				"https://test-payment.momo.vn/v2/gateway/api/query",
+				"https://sb-openapi.zalopay.vn/v2/create",
+				"https://sb-openapi.zalopay.vn/v2/query");
 
 		ApiException exception = assertThrows(ApiException.class,
 				() -> unconfigured.createPayment("SEPAY", "SP12ABCDEF123", "LM-1", 120000, 7));

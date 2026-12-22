@@ -20,6 +20,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -34,13 +35,15 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class PaymentProviderService {
 
-	private static final String MOMO_CREATE_URL = "https://test-payment.momo.vn/v2/gateway/api/create";
-	private static final String MOMO_QUERY_URL = "https://test-payment.momo.vn/v2/gateway/api/query";
-	private static final String ZALOPAY_CREATE_URL = "https://sb-openapi.zalopay.vn/v2/create";
-	private static final String ZALOPAY_QUERY_URL = "https://sb-openapi.zalopay.vn/v2/query";
+	private static final String DEFAULT_MOMO_CREATE_URL = "https://test-payment.momo.vn/v2/gateway/api/create";
+	private static final String DEFAULT_MOMO_QUERY_URL = "https://test-payment.momo.vn/v2/gateway/api/query";
+	private static final String DEFAULT_ZALOPAY_CREATE_URL = "https://sb-openapi.zalopay.vn/v2/create";
+	private static final String DEFAULT_ZALOPAY_QUERY_URL = "https://sb-openapi.zalopay.vn/v2/query";
 	private static final DateTimeFormatter ZALOPAY_DATE = DateTimeFormatter.ofPattern("yyMMdd")
 			.withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
 	private static final String SEPAY_QR_IMAGE_URL = "https://vietqr.app/img";
+	private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+			+ "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 	private static final Pattern SEPAY_PAYMENT_CODE = Pattern.compile(
 			"(?i)(?<![A-Z0-9])SP[0-9A-Z]{6,}(?![A-Z0-9])");
 
@@ -57,6 +60,10 @@ public class PaymentProviderService {
 	private final String sepayAccountNumber;
 	private final String sepayAccountHolder;
 	private final String sepayWebhookApiKey;
+	private final String momoCreateUrl;
+	private final String momoQueryUrl;
+	private final String zalopayCreateUrl;
+	private final String zalopayQueryUrl;
 
 	public PaymentProviderService(
 			ObjectMapper objectMapper,
@@ -71,8 +78,15 @@ public class PaymentProviderService {
 			@Value("${app.payment.sepay.bank-code:}") String sepayBankCode,
 			@Value("${app.payment.sepay.account-number:}") String sepayAccountNumber,
 			@Value("${app.payment.sepay.account-holder:}") String sepayAccountHolder,
-			@Value("${app.payment.sepay.webhook-api-key:}") String sepayWebhookApiKey) {
-		this.restClient = restClientBuilder.build();
+			@Value("${app.payment.sepay.webhook-api-key:}") String sepayWebhookApiKey,
+			@Value("${app.payment.momo.create-url:}") String momoCreateUrl,
+			@Value("${app.payment.momo.query-url:}") String momoQueryUrl,
+			@Value("${app.payment.zalopay.create-url:}") String zalopayCreateUrl,
+			@Value("${app.payment.zalopay.query-url:}") String zalopayQueryUrl) {
+		this.restClient = restClientBuilder
+				.defaultHeader(HttpHeaders.USER_AGENT, USER_AGENT)
+				.defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
+				.build();
 		this.objectMapper = objectMapper;
 		this.publicBaseUrl = trimTrailingSlash(publicBaseUrl);
 		this.momoPartnerCode = momoPartnerCode;
@@ -85,6 +99,14 @@ public class PaymentProviderService {
 		this.sepayAccountNumber = sepayAccountNumber;
 		this.sepayAccountHolder = sepayAccountHolder;
 		this.sepayWebhookApiKey = sepayWebhookApiKey;
+		this.momoCreateUrl = endpointOrDefault(momoCreateUrl, DEFAULT_MOMO_CREATE_URL);
+		this.momoQueryUrl = endpointOrDefault(momoQueryUrl, DEFAULT_MOMO_QUERY_URL);
+		this.zalopayCreateUrl = endpointOrDefault(zalopayCreateUrl, DEFAULT_ZALOPAY_CREATE_URL);
+		this.zalopayQueryUrl = endpointOrDefault(zalopayQueryUrl, DEFAULT_ZALOPAY_QUERY_URL);
+	}
+
+	private static String endpointOrDefault(String configured, String fallback) {
+		return configured == null || configured.isBlank() ? fallback : configured.trim();
 	}
 
 	public Map<String, Object> createPayment(
@@ -180,7 +202,7 @@ public class PaymentProviderService {
 		request.put("requestType", requestType);
 		request.put("lang", "vi");
 		request.put("signature", hmacSha256(momoSecretKey, rawSignature));
-		Map<String, Object> response = post(MOMO_CREATE_URL, request, "MoMo");
+		Map<String, Object> response = post(momoCreateUrl, request, "MoMo");
 		if (number(response.get("resultCode")) != 0) {
 			throw providerError("MoMo", response.get("message"));
 		}
@@ -215,7 +237,7 @@ public class PaymentProviderService {
 			request.put("callback_url", publicBaseUrl + "/api/payments/zalopay/callback");
 		}
 		request.put("mac", hmacSha256(zalopayKey1, macInput));
-		Map<String, Object> response = post(ZALOPAY_CREATE_URL, request, "ZaloPay");
+		Map<String, Object> response = post(zalopayCreateUrl, request, "ZaloPay");
 		if (number(response.get("return_code")) != 1) {
 			throw providerError("ZaloPay", response.get("return_message"));
 		}
@@ -368,7 +390,7 @@ public class PaymentProviderService {
 	}
 
 	/**
-	 * Queries the sandbox provider for a pending order when webhook delivery is delayed or missed.
+	 * Queries the payment provider for a pending order when webhook delivery is delayed or missed.
 	 */
 	public Optional<ProviderNotification> queryPaymentStatus(String provider, String orderId) {
 		return switch (provider) {
@@ -392,7 +414,7 @@ public class PaymentProviderService {
 		request.put("orderId", orderId);
 		request.put("lang", "vi");
 		request.put("signature", hmacSha256(momoSecretKey, rawSignature));
-		Map<String, Object> response = post(MOMO_QUERY_URL, request, "MoMo");
+		Map<String, Object> response = post(momoQueryUrl, request, "MoMo");
 		long resultCode = number(response.get("resultCode"));
 		if (resultCode == 0) {
 			return Optional.of(new ProviderNotification(
@@ -423,7 +445,7 @@ public class PaymentProviderService {
 		request.put("app_id", Long.parseLong(zalopayAppId));
 		request.put("app_trans_id", orderId);
 		request.put("mac", hmacSha256(zalopayKey1, macInput));
-		Map<String, Object> response = post(ZALOPAY_QUERY_URL, request, "ZaloPay");
+		Map<String, Object> response = post(zalopayQueryUrl, request, "ZaloPay");
 		long returnCode = number(response.get("return_code"));
 		if (returnCode == 1) {
 			return Optional.of(new ProviderNotification(
@@ -462,7 +484,7 @@ public class PaymentProviderService {
 			}
 			return response;
 		} catch (RestClientException exception) {
-			throw new ApiException(HttpStatus.BAD_GATEWAY, "Không thể kết nối môi trường sandbox " + provider);
+			throw new ApiException(HttpStatus.BAD_GATEWAY, "Không thể kết nối cổng thanh toán " + provider);
 		}
 	}
 
@@ -477,13 +499,13 @@ public class PaymentProviderService {
 	private static ApiException providerError(String provider, Object message) {
 		String detail = text(message);
 		return new ApiException(HttpStatus.BAD_GATEWAY,
-				detail.isBlank() ? provider + " từ chối yêu cầu thanh toán sandbox" : provider + ": " + detail);
+				detail.isBlank() ? provider + " từ chối yêu cầu thanh toán" : provider + ": " + detail);
 	}
 
 	private static void requireConfigured(String first, String second, String third, String provider) {
 		if (first.isBlank() || second.isBlank() || third.isBlank()) {
 			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-					"Chưa cấu hình thông tin sandbox " + provider + " trong biến môi trường");
+					"Chưa cấu hình thông tin " + provider + " trong biến môi trường");
 		}
 	}
 

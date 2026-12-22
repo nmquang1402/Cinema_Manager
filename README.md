@@ -46,7 +46,7 @@ API dùng session cookie `JSESSIONID` và CSRF. Gọi `GET /api/auth/csrf` trư�
 - Lịch/ghế: `GET /api/customer/showtimes?movieId=1&date=2026-12-01`, `GET /api/customer/showtimes/{showtimeId}/seats`. Thời gian tạo suất chiếu gửi theo ISO-8601 kèm offset, ví dụ `2026-12-01T19:00:00+07:00`; backend lưu UTC.
 - Đặt vé: `POST /api/customer/bookings` với `{ "showtimeId": 1, "seatIds": [1, 2] }`; `GET /api/customer/bookings`, `GET /api/customer/bookings/{id}`, `DELETE /api/customer/bookings/{id}`. Mỗi đơn giữ ghế 10 phút; tác vụ nền tự giải phóng ghế hết hạn.
 - Vé: `GET /api/customer/tickets`.
-- Thanh toán đặt vé: tạo giao dịch bằng `POST /api/customer/bookings/{bookingId}/payments` với `{ "provider": "MOMO" }` hoặc `{ "provider": "ZALOPAY" }`. Giao dịch dùng môi trường sandbox; vé chỉ được phát hành sau khi callback có chữ ký hợp lệ xác nhận thanh toán. `GET /api/customer/payments/{paymentId}` dùng để kiểm tra trạng thái.
+- Thanh toán đặt vé: tạo giao dịch bằng `POST /api/customer/bookings/{bookingId}/payments` với `{ "provider": "MOMO" }`, `{ "provider": "ZALOPAY" }` hoặc `{ "provider": "SEPAY" }`. Vé chỉ được phát hành sau khi callback có chữ ký hợp lệ xác nhận thanh toán. `GET /api/customer/payments/{paymentId}` dùng để kiểm tra trạng thái.
 
 ### Nhân viên
 
@@ -103,13 +103,19 @@ Thêm các GitHub Actions secrets sau:
 
 Đảm bảo package GHCR được phép tải bởi server (package public hoặc cấu hình đăng nhập registry phù hợp). Workflow đưa `docker-compose.prod.yml` lên server; `.env` phải được tạo thủ công trên server và không commit lên Git. Hãy dùng runner GitHub-hosted và key được giới hạn quyền phù hợp. Workflow deploy hiện dùng cổng HTTP mặc định 80; đặt `APP_PORT` nếu server dùng cổng khác.
 
-### Thanh toán sandbox MoMo và ZaloPay
+### Thanh toán MoMo và ZaloPay
 
-Để bật thanh toán đặt vé, đăng ký ứng dụng sandbox tương ứng rồi cấu hình các biến sau trong `.env` cục bộ hoặc file `.env` trên server; không gửi khóa bí mật qua chat và không commit chúng:
+Mặc định backend gọi cổng **sandbox** của MoMo và ZaloPay để hiển thị QR thanh toán thử. Cấu hình các biến sau trong `.env` cục bộ hoặc file `.env` trên server; không gửi khóa bí mật qua chat và không commit chúng:
 
 - MoMo: `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY`.
-- ZaloPay: `ZALOPAY_APP_ID`, `ZALOPAY_KEY1`, `ZALOPAY_KEY2`. Với tài khoản trial sandbox công khai của ZaloPay có thể dùng `ZALOPAY_APP_ID=554`, `ZALOPAY_KEY1=8NdU5pG5R2spGHGhyO99HN1OhD8IQJBn`, `ZALOPAY_KEY2=uUfsWgfLkRLzq6W2uNXTCxrfxs51auny`; khi triển khai chính thức phải thay bằng khóa của merchant.
-- `PAYMENT_PUBLIC_BASE_URL`: URL public của ứng dụng, ví dụ `https://cinema.example.com` (không thêm `/` cuối). URL này cần truy cập được từ Internet để nhà cung cấp gọi `/api/payments/momo/ipn` và `/api/payments/zalopay/callback`; khi thử local, dùng HTTPS tunnel và khai báo URL tunnel làm biến này.
+- ZaloPay: `ZALOPAY_APP_ID`, `ZALOPAY_KEY1`, `ZALOPAY_KEY2`. Với tài khoản trial sandbox công khai của ZaloPay có thể dùng `ZALOPAY_APP_ID=554` cùng khóa trial; khi triển khai chính thức phải thay bằng khóa của merchant.
+- Endpoint mặc định (có thể ghi đè bằng biến môi trường):
+  - `MOMO_CREATE_URL=https://test-payment.momo.vn/v2/gateway/api/create`
+  - `MOMO_QUERY_URL=https://test-payment.momo.vn/v2/gateway/api/query`
+  - `ZALOPAY_CREATE_URL=https://sb-openapi.zalopay.vn/v2/create`
+  - `ZALOPAY_QUERY_URL=https://sb-openapi.zalopay.vn/v2/query`
+- Khi có merchant account production, đặt lại các biến endpoint thành `https://payment.momo.vn/v2/gateway/api/create` / `/query` (MoMo) và `https://openapi.zalopay.vn/v2/create` / `/query` (ZaloPay) cùng khóa production.
+- `PAYMENT_PUBLIC_BASE_URL`: URL public của ứng dụng, ví dụ `https://cinema.example.com` (không thêm `/` cuối). URL này cần truy cập được từ Internet để MoMo gọi `/api/payments/momo/ipn` và ZaloPay gọi `/api/payments/zalopay/callback`.
 - `PAYMENT_SIMULATION_ENABLED`: đặt `false` ở production để tắt endpoint mô phỏng thanh toán. Compose production mặc định đã tắt, Compose local mặc định bật.
 - SePay (chuyển khoản QR VietQR): `SEPAY_BANK_CODE` (ví dụ `Vietcombank`), `SEPAY_ACCOUNT_NUMBER`, `SEPAY_ACCOUNT_HOLDER`, `SEPAY_WEBHOOK_API_KEY` (API Key của webhook tạo trong SePay). Trong SePay tạo webhook trỏ tới `<PAYMENT_PUBLIC_BASE_URL>/api/payments/sepay/webhook`, chọn xác thực **API Key**. Mã chuyển khoản có dạng `SP<bookingId><token>` và được ghi rõ trên màn hình thanh toán; webhook chỉ xác nhận giao dịch `in` có mã này và số tiền khớp.
 

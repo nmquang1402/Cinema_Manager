@@ -17,7 +17,11 @@ class PaymentCallbackControllerTest {
 		PaymentProviderService provider = new PaymentProviderService(
 				new ObjectMapper(), RestClient.builder(), "https://cinema.example",
 				"partner", "access", "secret", "12345", "key1", "key2",
-				"", "", "", "") {
+				"", "", "", "",
+				"https://test-payment.momo.vn/v2/gateway/api/create",
+				"https://test-payment.momo.vn/v2/gateway/api/query",
+				"https://sb-openapi.zalopay.vn/v2/create",
+				"https://sb-openapi.zalopay.vn/v2/query") {
 			@Override
 			public PaymentProviderService.ProviderNotification verifyMomoNotification(Map<String, Object> request) {
 				return new PaymentProviderService.ProviderNotification("MOMO", "LM-1", 100000, "123", true);
@@ -42,7 +46,11 @@ class PaymentCallbackControllerTest {
 		PaymentProviderService provider = new PaymentProviderService(
 				new ObjectMapper(), RestClient.builder(), "https://cinema.example",
 				"partner", "access", "secret", "12345", "key1", "key2",
-				"Vietcombank", "1017588888", "NGUYEN VAN A", "sepay-key") {
+				"Vietcombank", "1017588888", "NGUYEN VAN A", "sepay-key",
+				"https://test-payment.momo.vn/v2/gateway/api/create",
+				"https://test-payment.momo.vn/v2/gateway/api/query",
+				"https://sb-openapi.zalopay.vn/v2/create",
+				"https://sb-openapi.zalopay.vn/v2/query") {
 			@Override
 			public java.util.Optional<ProviderNotification> verifySepayWebhook(
 					String authorization, Map<String, Object> payload) {
@@ -72,7 +80,11 @@ class PaymentCallbackControllerTest {
 		PaymentProviderService provider = new PaymentProviderService(
 				new ObjectMapper(), RestClient.builder(), "https://cinema.example",
 				"partner", "access", "secret", "12345", "key1", "key2",
-				"Vietcombank", "1017588888", "NGUYEN VAN A", "sepay-key") {
+				"Vietcombank", "1017588888", "NGUYEN VAN A", "sepay-key",
+				"https://test-payment.momo.vn/v2/gateway/api/create",
+				"https://test-payment.momo.vn/v2/gateway/api/query",
+				"https://sb-openapi.zalopay.vn/v2/create",
+				"https://sb-openapi.zalopay.vn/v2/query") {
 			@Override
 			public java.util.Optional<ProviderNotification> verifySepayWebhook(
 					String authorization, Map<String, Object> payload) {

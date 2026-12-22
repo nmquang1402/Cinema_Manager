@@ -67,7 +67,8 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 }
 .header-account { display: flex; align-items: center; gap: 18px; margin-left: auto; }
 .filter-menu { border-bottom: 1px solid var(--line); background: #fff; }
-.filter-menu-inner { display: flex; align-items: center; gap: 6px; padding: 6px max(6.5%, calc((100% - 1180px) / 2)); }
+.filter-menu-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px max(6.5%, calc((100% - 1180px) / 2)); }
+.filter-controls { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; min-width: 0; }
 .filter-menu .header-select select {
   min-height: 40px;
   border: 0;
@@ -81,7 +82,7 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .filter-menu .header-select select:hover { background: #f4f1eb; border-color: transparent; box-shadow: none; color: #773f2e; transform: none; }
 .filter-menu .header-select select:focus-visible { border-color: transparent; box-shadow: 0 0 0 3px rgb(179 106 77 / 18%); }
 .filter-menu .header-select::after { right: 14px; }
-.filter-location { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: #777970; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.filter-location { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 5px; min-width: 0; max-width: 50%; color: #777970; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .filter-location svg { flex: 0 0 auto; width: 14px; height: 14px; fill: #773f2e; }
 .eyebrow { margin: 0 0 17px; color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: 1.7px; }
 .primary-link { display: inline-flex; align-items: center; gap: 19px; padding-bottom: 7px; border-bottom: 1px solid var(--accent); color: #773f2e; font-size: 12px; font-weight: 700; }
@@ -138,7 +139,8 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
   .site-header .header-select select { max-width: 112px; padding: 0 20px 0 24px; font-size: 10px; }
   .site-header .header-select-icon { left: 8px; width: 11px; height: 11px; }
   .site-header .header-select::after { right: 9px; }
-  .filter-menu-inner { gap: 8px; padding: 8px 6%; }
+  .filter-menu-inner { gap: 8px; padding: 8px 6%; flex-wrap: wrap; }
+  .filter-location { max-width: 100%; }
   .filter-menu .header-select select { max-width: 44vw; padding: 0 26px 0 28px; font-size: 10px; }
   .movie-grid { gap: 12px; }
   .movie-copy h3 { font-size: 16px; }
