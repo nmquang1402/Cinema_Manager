@@ -129,6 +129,13 @@ class CinemaManagementApplicationTests {
 				.contentType("application/json").content(registration))
 				.andExpect(status().isConflict());
 
+		mockMvc.perform(post("/api/auth/register").with(csrf())
+				.contentType("application/json").content("""
+						{"fullName":"Guest Phone Duplicate","email":"guest2@example.com",
+							"phone":"0900000001","password":"safe-password-123"}
+						"""))
+				.andExpect(status().isConflict());
+
 		String login = """
 				{"email":"0900000001","password":"safe-password-123"}
 				""";

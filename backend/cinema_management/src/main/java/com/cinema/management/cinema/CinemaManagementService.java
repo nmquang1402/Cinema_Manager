@@ -49,6 +49,7 @@ public class CinemaManagementService {
 	@Transactional
 	public Map<String, Object> createCinema(CinemaRequest request) {
 		validateCinemaStatus(request.status());
+		ensureUniqueCinemaAddress(request.address(), null);
 		KeyHolder key = new GeneratedKeyHolder();
 		jdbcTemplate.update(connection -> {
 			var statement = connection.prepareStatement(
@@ -66,6 +67,7 @@ public class CinemaManagementService {
 	@Transactional
 	public Map<String, Object> updateCinema(long cinemaId, CinemaRequest request) {
 		validateCinemaStatus(request.status());
+		ensureUniqueCinemaAddress(request.address(), cinemaId);
 		int updated = jdbcTemplate.update("""
 				UPDATE cinemas SET name = ?, address = ?, phone = ?, status = ? WHERE id = ?
 				""", request.name().trim(), request.address().trim(), request.phone(), request.status(), cinemaId);
@@ -121,6 +123,7 @@ public class CinemaManagementService {
 				Integer.class, request.cinemaId()) == 0) {
 			throw notFound("Không tìm thấy rạp đang hoạt động");
 		}
+		ensureUniqueAuditoriumName(request.cinemaId(), request.name(), null);
 
 		List<String> seatCodes = new ArrayList<>();
 		Set<String> vipCodes = new HashSet<>();
@@ -176,6 +179,12 @@ public class CinemaManagementService {
 		if (!Set.of("ACTIVE", "INACTIVE").contains(request.status())) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Trạng thái phòng chiếu không hợp lệ");
 		}
+		List<Long> cinemaIds = jdbcTemplate.queryForList(
+				"SELECT cinema_id FROM auditoriums WHERE id = ?", Long.class, auditoriumId);
+		if (cinemaIds.isEmpty()) {
+			throw notFound("Không tìm thấy phòng chiếu");
+		}
+		ensureUniqueAuditoriumName(cinemaIds.getFirst(), request.name(), auditoriumId);
 		int updated = jdbcTemplate.update("""
 				UPDATE auditoriums SET name = ?, status = ? WHERE id = ?
 				""", request.name().trim(), request.status(), auditoriumId);
@@ -422,6 +431,36 @@ public class CinemaManagementService {
 	private long seatTypeId(String code) {
 		Long id = jdbcTemplate.queryForObject("SELECT id FROM seat_types WHERE type_code = ?", Long.class, code);
 		return id;
+	}
+
+	private void ensureUniqueCinemaAddress(String address, Long excludeCinemaId) {
+		String normalized = address.trim();
+		int count = excludeCinemaId == null
+				? jdbcTemplate.queryForObject("""
+						SELECT COUNT(*) FROM cinemas WHERE LOWER(TRIM(address)) = LOWER(?)
+						""", Integer.class, normalized)
+				: jdbcTemplate.queryForObject("""
+						SELECT COUNT(*) FROM cinemas WHERE LOWER(TRIM(address)) = LOWER(?) AND id <> ?
+						""", Integer.class, normalized, excludeCinemaId);
+		if (count > 0) {
+			throw new ApiException(HttpStatus.CONFLICT, "Đã có rạp khác tại cùng địa điểm này");
+		}
+	}
+
+	private void ensureUniqueAuditoriumName(long cinemaId, String name, Long excludeAuditoriumId) {
+		String normalized = name.trim();
+		int count = excludeAuditoriumId == null
+				? jdbcTemplate.queryForObject("""
+						SELECT COUNT(*) FROM auditoriums
+						WHERE cinema_id = ? AND LOWER(TRIM(name)) = LOWER(?)
+						""", Integer.class, cinemaId, normalized)
+				: jdbcTemplate.queryForObject("""
+						SELECT COUNT(*) FROM auditoriums
+						WHERE cinema_id = ? AND LOWER(TRIM(name)) = LOWER(?) AND id <> ?
+						""", Integer.class, cinemaId, normalized, excludeAuditoriumId);
+		if (count > 0) {
+			throw new ApiException(HttpStatus.CONFLICT, "Rạp này đã có phòng chiếu cùng mã phòng");
+		}
 	}
 
 	private static void validateCinemaStatus(String status) {

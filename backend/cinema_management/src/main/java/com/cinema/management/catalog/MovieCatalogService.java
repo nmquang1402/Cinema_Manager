@@ -1,7 +1,9 @@
 package com.cinema.management.catalog;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -149,6 +151,7 @@ public class MovieCatalogService {
 	@Transactional
 	public Map<String, Object> create(MovieRequest request) {
 		validateShowingPeriod(request);
+		ensureUniqueMovie(request, null);
 		KeyHolder key = new GeneratedKeyHolder();
 		jdbcTemplate.update(connection -> {
 			var statement = connection.prepareStatement("""
@@ -175,6 +178,7 @@ public class MovieCatalogService {
 	@Transactional
 	public Map<String, Object> update(long movieId, MovieRequest request) {
 		validateShowingPeriod(request);
+		ensureUniqueMovie(request, movieId);
 		int updated = jdbcTemplate.update("""
 				UPDATE movies
 				SET title = ?, synopsis = ?, duration_minutes = ?, release_date = ?,
@@ -244,6 +248,59 @@ public class MovieCatalogService {
 			}
 		}
 		return cleaned;
+	}
+
+	private void ensureUniqueMovie(MovieRequest request, Long excludeMovieId) {
+		StringBuilder sql = new StringBuilder(
+				"SELECT id FROM movies WHERE LOWER(TRIM(title)) = LOWER(?)");
+		List<Object> args = new ArrayList<>();
+		args.add(request.title().trim());
+		if (request.releaseDate() == null) {
+			sql.append(" AND release_date IS NULL");
+		} else {
+			sql.append(" AND release_date = ?");
+			args.add(request.releaseDate());
+		}
+		if (excludeMovieId != null) {
+			sql.append(" AND id <> ?");
+			args.add(excludeMovieId);
+		}
+		List<Long> candidates = jdbcTemplate.queryForList(sql.toString(), Long.class, args.toArray());
+		if (candidates.isEmpty()) {
+			return;
+		}
+		Set<String> directors = normalizeNames(request.directors());
+		for (Long candidateId : candidates) {
+			Set<String> candidateDirectors = new HashSet<>();
+			for (String name : jdbcTemplate.queryForList("""
+					SELECT p.full_name FROM movie_credits mc
+					JOIN movie_people p ON p.id = mc.person_id
+					WHERE mc.movie_id = ? AND mc.credit_type = 'DIRECTOR'
+					""", String.class, candidateId)) {
+				candidateDirectors.add(normalizeName(name));
+			}
+			if (candidateDirectors.equals(directors)) {
+				throw new ApiException(HttpStatus.CONFLICT,
+						"Đã có phim cùng tên, ngày phát hành và đạo diễn");
+			}
+		}
+	}
+
+	private static Set<String> normalizeNames(List<String> names) {
+		Set<String> result = new HashSet<>();
+		if (names == null) {
+			return result;
+		}
+		for (String name : names) {
+			if (StringUtils.hasText(name)) {
+				result.add(normalizeName(name));
+			}
+		}
+		return result;
+	}
+
+	private static String normalizeName(String name) {
+		return name.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
 	}
 
 	private static void validateShowingPeriod(MovieRequest request) {

@@ -2,6 +2,7 @@ package com.cinema.management.admin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
@@ -12,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
+import com.cinema.management.auth.EmailAlreadyExistsException;
 import com.cinema.management.common.CinemaDtos.StaffRequest;
 
 class AdminStaffCreationTest {
@@ -68,5 +70,24 @@ class AdminStaffCreationTest {
 		assertEquals("staff.free@example.com", created.get("email"));
 		assertEquals(null, created.get("cinema_id"));
 		assertEquals(null, created.get("cinema_name"));
+	}
+
+	@Test
+	void rejectsDuplicateEmailAndPhoneWhenCreatingStaff() {
+		service.createStaff(new StaffRequest(
+				"Nhân Viên Một", "staff.dup@example.com", "0900000011", "staff-password-123", 1L));
+
+		EmailAlreadyExistsException emailError = assertThrows(EmailAlreadyExistsException.class,
+				() -> service.createStaff(new StaffRequest(
+						"Nhân Viên Hai", "STAFF.DUP@example.com", "0900000012", "staff-password-123", 1L)));
+		assertTrue(emailError.getMessage().contains("Email"));
+
+		EmailAlreadyExistsException phoneError = assertThrows(EmailAlreadyExistsException.class,
+				() -> service.createStaff(new StaffRequest(
+						"Nhân Viên Ba", "staff.other@example.com", "0900000011", "staff-password-123", 1L)));
+		assertTrue(phoneError.getMessage().contains("điện thoại"));
+		assertEquals(1, jdbcTemplate.queryForObject(
+				"SELECT COUNT(*) FROM users WHERE email IN ('staff.dup@example.com', 'staff.other@example.com')",
+				Integer.class));
 	}
 }

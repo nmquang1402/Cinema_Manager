@@ -128,6 +128,16 @@ describe('shared footer', () => {
     expect(screen.queryByLabelText('Chọn trạng thái phim')).not.toBeInTheDocument()
   })
 
+  it('renders policy pages linked from the footer', async () => {
+    window.history.replaceState({}, '', '/dieu-khoan-su-dung')
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Điều khoản sử dụng' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Chính sách bảo mật' }))
+      .toHaveAttribute('href', '/chinh-sach-bao-mat')
+    expect(screen.getAllByRole('contentinfo')).toHaveLength(1)
+  })
+
   it('keeps the footer visible while a role dashboard is loading', () => {
     window.history.replaceState({}, '', '/customer')
     apiRequest.mockReturnValue(new Promise(() => {}))
