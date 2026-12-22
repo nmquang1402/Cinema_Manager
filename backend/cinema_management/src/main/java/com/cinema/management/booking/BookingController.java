@@ -142,6 +142,11 @@ public class BookingController {
 		return bookingService.activeCinemas();
 	}
 
+	@GetMapping("/api/staff/shifts/current")
+	public Map<String, Object> currentShift(@AuthenticationPrincipal AppUser user) {
+		return bookingService.currentShift(user.getId());
+	}
+
 	@PostMapping("/api/staff/shifts/start")
 	public Map<String, Object> startShift(
 			@AuthenticationPrincipal AppUser user,

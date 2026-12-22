@@ -24,11 +24,44 @@ const seat = {
   price_vnd: 100000,
 }
 
-function mockApi({ pollStatus, seats = [seat] }) {
+const openShift = {
+  id: 5,
+  cinema_id: 1,
+  status: 'IN_PROGRESS',
+  started_at: '2026-12-17T09:00:00',
+}
+
+const ticket = {
+  ticket_id: 1,
+  ticket_code: 'TK-2026-0001',
+  ticket_status: 'BOOKED',
+  booking_code: 'LM-16',
+  movie_title: 'Phim thử',
+  starts_at: '2026-12-17T19:00:00',
+  cinema_name: 'Rạp thử',
+  auditorium_name: 'Phòng 1',
+  seat_code: 'C3',
+  owner_name: 'Nguyễn An',
+  owner_phone: '0901000001',
+}
+
+function mockApi({ pollStatus, seats = [seat], currentShift = null, tickets = [] }) {
+  const ticketList = tickets.map((item) => ({ ...item }))
   apiRequest.mockImplementation(async (path, options = {}) => {
     if (path === '/api/staff/cinemas') return [{ id: 1, name: 'Rạp thử' }]
+    if (path === '/api/staff/shifts/current') return currentShift
     if (path === '/api/staff/shifts/start' && options.method === 'POST') {
-      return { id: 5, cinema_id: 1, status: 'IN_PROGRESS', started_at: '2026-12-17T09:00:00' }
+      return openShift
+    }
+    if (path.startsWith('/api/staff/tickets/search?')) {
+      const value = decodeURIComponent(path.split('query=')[1] || '').replace(/\D/g, '')
+      return ticketList.filter((item) => item.owner_phone.includes(value))
+    }
+    if (path === '/api/staff/check-ins' && options.method === 'POST') {
+      const body = JSON.parse(options.body)
+      const found = ticketList.find((item) => item.ticket_code === body.ticketCode)
+      if (found) found.ticket_status = 'CHECKED_IN'
+      return { ticketId: found?.ticket_id, ticketCode: body.ticketCode, status: 'CHECKED_IN' }
     }
     if (path.startsWith('/api/customer/showtimes?')) {
       return [{
@@ -78,8 +111,10 @@ function mockApi({ pollStatus, seats = [seat] }) {
 
 async function openCounterSale() {
   render(<StaffWorkspace />)
+  fireEvent.click(screen.getByRole('button', { name: 'Ca làm việc' }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Bắt đầu ca' })).toBeEnabled())
   fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu ca' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Bán vé tại quầy' }))
   fireEvent.click(await screen.findByRole('button', { name: /Phim thử/ }))
   await screen.findByRole('grid', { name: 'Sơ đồ ghế bán tại quầy' })
   fireEvent.change(screen.getByLabelText('Tên khách hàng'), { target: { value: 'Khách' } })
@@ -96,6 +131,44 @@ async function startQrPayment() {
 
 describe('StaffWorkspace counter payments', () => {
   afterEach(cleanup)
+
+  it('requires an active shift before ticket search is available', async () => {
+    mockApi({ pollStatus: 'PENDING' })
+    render(<StaffWorkspace />)
+
+    expect(await screen.findByText('Bắt đầu ca làm để tra cứu và check-in vé.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Tra cứu' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ca làm việc' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Bắt đầu ca' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu ca' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tra cứu & check-in' }))
+
+    expect(await screen.findByRole('button', { name: 'Tra cứu' })).toBeInTheDocument()
+  })
+
+  it('restores an open shift on load so ticket lookup is available', async () => {
+    mockApi({ pollStatus: 'PENDING', currentShift: openShift })
+    render(<StaffWorkspace />)
+
+    expect(await screen.findByRole('button', { name: 'Tra cứu' })).toBeInTheDocument()
+    expect(screen.queryByText('Bắt đầu ca làm để tra cứu và check-in vé.')).not.toBeInTheDocument()
+  })
+
+  it('looks up tickets by customer phone number and checks them in', async () => {
+    mockApi({ pollStatus: 'PENDING', currentShift: openShift, tickets: [ticket] })
+    render(<StaffWorkspace />)
+
+    const input = await screen.findByLabelText('Mã vé, mã đặt chỗ hoặc số điện thoại')
+    fireEvent.change(input, { target: { value: '0901 000 001' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Tra cứu' }))
+
+    expect(await screen.findByText(/TK-2026-0001/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Check-in' }))
+
+    expect(await screen.findByText('Đã check-in vé TK-2026-0001.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Check-in' })).not.toBeInTheDocument()
+  })
 
   it('shows payment options again after a QR payment fails', async () => {
     mockApi({ pollStatus: 'FAILED' })

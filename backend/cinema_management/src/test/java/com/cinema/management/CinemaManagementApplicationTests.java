@@ -140,8 +140,8 @@ class CinemaManagementApplicationTests {
 
 		Instant expiry = (Instant) session.getAttribute(SessionExpiryFilter.SESSION_EXPIRY_ATTRIBUTE);
 		assertNotNull(expiry);
-		assertEquals(LocalTime.MIDNIGHT, expiry.atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalTime());
 		assertTrue(expiry.isAfter(Instant.now()));
+		assertTrue(expiry.isBefore(Instant.now().plus(java.time.Duration.ofMinutes(61))));
 
 		mockMvc.perform(get("/api/auth/me").session(session))
 				.andExpect(status().isOk())

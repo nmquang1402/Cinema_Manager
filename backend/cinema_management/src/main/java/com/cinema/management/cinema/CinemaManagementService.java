@@ -39,6 +39,13 @@ public class CinemaManagementService {
 		return jdbcTemplate.queryForList("SELECT id, name, address, phone, status FROM cinemas ORDER BY name");
 	}
 
+	public List<Map<String, Object>> publicCinemas() {
+		return jdbcTemplate.queryForList("""
+				SELECT id, name, address, phone
+				FROM cinemas WHERE status = 'ACTIVE' ORDER BY name
+				""");
+	}
+
 	@Transactional
 	public Map<String, Object> createCinema(CinemaRequest request) {
 		validateCinemaStatus(request.status());
@@ -207,7 +214,7 @@ public class CinemaManagementService {
 				""", seatId);
 	}
 
-	public List<Map<String, Object>> showtimes(Long movieId, LocalDate date, boolean admin) {
+	public List<Map<String, Object>> showtimes(Long movieId, Long cinemaId, LocalDate date, boolean admin) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT st.id, st.movie_id, m.title AS movie_title, st.auditorium_id, a.name AS auditorium_name,
 					c.id AS cinema_id, c.name AS cinema_name, c.address AS cinema_address,
@@ -222,6 +229,10 @@ public class CinemaManagementService {
 		if (movieId != null) {
 			sql.append(" AND st.movie_id = ?");
 			args.add(movieId);
+		}
+		if (cinemaId != null) {
+			sql.append(" AND c.id = ?");
+			args.add(cinemaId);
 		}
 		if (date != null) {
 			LocalDateTime fromUtc = date.atStartOfDay(CINEMA_TIME_ZONE)
@@ -279,7 +290,7 @@ public class CinemaManagementService {
 	@Transactional
 	public Map<String, Object> createShowtime(ShowtimeRequest request) {
 		Map<String, Object> movie = queryOne("""
-				SELECT duration_minutes, release_date,
+				SELECT duration_minutes, release_date, showing_start_date, showing_end_date,
 					CASE
 						WHEN showing_start_date IS NULL OR showing_end_date IS NULL THEN 'UNSCHEDULED'
 						WHEN CURRENT_DATE < showing_start_date THEN 'COMING_SOON'
@@ -317,6 +328,15 @@ public class CinemaManagementService {
 				throw new ApiException(HttpStatus.BAD_REQUEST,
 						"Thời gian bắt đầu chiếu phải từ ngày phát hành phim trở đi");
 			}
+		}
+		LocalDate showingStart = toLocalDate(movie.get("showing_start_date"));
+		LocalDate showingEnd = toLocalDate(movie.get("showing_end_date"));
+		LocalDate showDate = startsAt.atOffset(ZoneOffset.UTC)
+				.atZoneSameInstant(CINEMA_TIME_ZONE).toLocalDate();
+		if ((showingStart != null && showDate.isBefore(showingStart))
+				|| (showingEnd != null && showDate.isAfter(showingEnd))) {
+			throw new ApiException(HttpStatus.BAD_REQUEST,
+					"Suất chiếu phải nằm trong khoảng thời gian chiếu của phim");
 		}
 		if (jdbcTemplate.queryForObject("""
 				SELECT COUNT(*) FROM showtimes
@@ -434,6 +454,19 @@ public class CinemaManagementService {
 			return dateTime;
 		}
 		throw new IllegalStateException("Không thể đọc thời gian suất chiếu từ cơ sở dữ liệu");
+	}
+
+	private static LocalDate toLocalDate(Object value) {
+		if (value == null) {
+			return null;
+		}
+		if (value instanceof java.sql.Date date) {
+			return date.toLocalDate();
+		}
+		if (value instanceof LocalDate date) {
+			return date;
+		}
+		return LocalDate.parse(value.toString().substring(0, 10));
 	}
 
 	private static String rowLabel(int row) {

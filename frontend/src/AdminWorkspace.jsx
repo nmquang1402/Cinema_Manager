@@ -32,14 +32,11 @@ const sections = [
   ['reports', 'Báo cáo'],
 ]
 
-const accountRoles = [
-  ['ALL', 'Tất cả'],
-  ['CUSTOMER', 'Khách hàng'],
-  ['STAFF', 'Nhân viên'],
-  ['ADMIN', 'Quản trị viên'],
-]
-
-const accountRoleLabels = Object.fromEntries(accountRoles.filter(([role]) => role !== 'ALL'))
+const accountRoleLabels = {
+  CUSTOMER: 'Khách hàng',
+  STAFF: 'Nhân viên',
+  ADMIN: 'Quản trị viên',
+}
 
 function localizedAccountRoles(roles) {
   return String(roles || '')
@@ -156,15 +153,13 @@ export default function AdminWorkspace() {
     regularPriceVnd: 100000,
     vipPriceVnd: 150000,
   })
-  const [staffForm, setStaffForm] = useState({ fullName: '', email: '', phone: '', cinemaId: '' })
-  const [temporaryPassword, setTemporaryPassword] = useState('')
+  const [staffForm, setStaffForm] = useState({ fullName: '', email: '', phone: '', password: '' })
   const [search, setSearch] = useState('')
   const [reportDates, setReportDates] = useState({ from: monthStart(), to: today() })
   const [expandedRoom, setExpandedRoom] = useState(null)
   const [roomSeats, setRoomSeats] = useState([])
   const [showtimeToCancel, setShowtimeToCancel] = useState(null)
   const [showtimeFilters, setShowtimeFilters] = useState({ date: '', cinemaId: '', movieId: '', status: '' })
-  const [accountRole, setAccountRole] = useState('ALL')
   const [posterUploading, setPosterUploading] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -177,9 +172,17 @@ export default function AdminWorkspace() {
   const releaseStartForInput = selectedShowtimeMovie?.release_date
     ? `${String(selectedShowtimeMovie.release_date).slice(0, 10)}T00:00`
     : ''
-  const showtimeStartMin = releaseStartForInput && releaseStartForInput > nowForInput
-    ? releaseStartForInput
-    : nowForInput
+  const showingStartForInput = selectedShowtimeMovie?.showing_start_date
+    ? `${String(selectedShowtimeMovie.showing_start_date).slice(0, 10)}T00:00`
+    : ''
+  const showtimeStartMin = [releaseStartForInput, showingStartForInput, nowForInput]
+    .filter(Boolean)
+    .sort()
+    .at(-1)
+  const showingEndDateForInput = selectedShowtimeMovie?.showing_end_date
+    ? String(selectedShowtimeMovie.showing_end_date).slice(0, 10)
+    : ''
+  const showtimeStartMax = showingEndDateForInput ? `${showingEndDateForInput}T23:59` : undefined
   const schedulableAuditoriums = auditoriums.filter(
     (room) => room.status === 'ACTIVE' && room.cinema_status === 'ACTIVE',
   )
@@ -204,12 +207,11 @@ export default function AdminWorkspace() {
     return groups
   }, {})
 
-  async function loadUsers(role = accountRole, query = search) {
+  async function loadUsers(query = search) {
     const params = new URLSearchParams()
-    if (role !== 'ALL') params.set('role', role)
     if (query.trim()) params.set('query', query.trim())
     const queryString = params.toString()
-    setUsers(await apiRequest(`/api/admin/users${queryString ? `?${queryString}` : ''}`))
+    setUsers(await apiRequest(`/api/admin/customers${queryString ? `?${queryString}` : ''}`))
   }
 
   async function loadSection(section = tab) {
@@ -235,12 +237,7 @@ export default function AdminWorkspace() {
     }
     if (section === 'accounts') await loadUsers()
     if (section === 'staff') {
-      const [nextStaff, nextCinemas] = await Promise.all([
-        apiRequest('/api/admin/staff'),
-        apiRequest('/api/admin/cinemas'),
-      ])
-      setStaff(nextStaff)
-      setCinemas(nextCinemas)
+      setStaff(await apiRequest('/api/admin/staff'))
     }
   }
 
@@ -396,6 +393,17 @@ export default function AdminWorkspace() {
 
   async function submitShowtime(event) {
     event.preventDefault()
+    const selectedMovie = schedulableMovies.find(
+      (movie) => String(movie.id) === String(showtimeForm.movieId),
+    )
+    const endDate = selectedMovie?.showing_end_date
+      ? String(selectedMovie.showing_end_date).slice(0, 10)
+      : ''
+    if (endDate && showtimeForm.startsAt && showtimeForm.startsAt.slice(0, 10) > endDate) {
+      setError('Suất chiếu không được vượt quá ngày kết thúc chiếu của phim')
+      setMessage('')
+      return
+    }
     await perform(() => apiRequest('/api/admin/showtimes', {
       method: 'POST',
       body: JSON.stringify({
@@ -425,21 +433,23 @@ export default function AdminWorkspace() {
     }), user.status === 'LOCKED' ? 'Đã mở khóa tài khoản.' : 'Đã khóa tài khoản.')
   }
 
-  async function filterAccountsByRole(role) {
-    setAccountRole(role)
-    await perform(() => loadUsers(role), '', false)
-  }
-
   async function submitStaff(event) {
     event.preventDefault()
     await perform(async () => {
-      const created = await apiRequest('/api/admin/staff', {
+      await apiRequest('/api/admin/staff', {
         method: 'POST',
-        body: JSON.stringify({ ...staffForm, cinemaId: Number(staffForm.cinemaId) }),
+        body: JSON.stringify(staffForm),
       })
-      setTemporaryPassword(created.temporaryPassword || '')
-      setStaffForm({ fullName: '', email: '', phone: '', cinemaId: '' })
+      setStaffForm({ fullName: '', email: '', phone: '', password: '' })
     }, 'Đã tạo tài khoản nhân viên.')
+  }
+
+  async function deleteStaff(employee) {
+    if (!window.confirm(`Xóa tài khoản nhân viên ${employee.full_name}?`)) return
+    await perform(
+      () => apiRequest(`/api/admin/staff/${employee.id}`, { method: 'DELETE' }),
+      'Đã xóa tài khoản nhân viên.',
+    )
   }
 
   async function runReport(event) {
@@ -452,7 +462,7 @@ export default function AdminWorkspace() {
 
   return (
     <div className="workspace-content">
-      <nav className="workspace-tabs" aria-label="Chức năng quản trị">
+      <nav className="workspace-tabs menu-bar" aria-label="Chức năng quản trị">
         {sections.map(([value, label]) => (
           <button className={tab === value ? 'active' : ''} key={value} onClick={() => setTab(value)} type="button">{label}</button>
         ))}
@@ -601,7 +611,7 @@ export default function AdminWorkspace() {
               {schedulableMovies.length === 0 && <p className="helper-text">Chưa có phim đang chiếu hoặc sắp chiếu để xếp lịch.</p>}
               <label className="field">Phòng<select required value={showtimeForm.auditoriumId} onChange={(event) => setShowtimeForm({ ...showtimeForm, auditoriumId: event.target.value })}><option value="">Chọn phòng đang hoạt động</option>{schedulableAuditoriums.map((room) => <option key={room.id} value={room.id}>{room.cinema_name} · {room.name}</option>)}</select></label>
               {schedulableAuditoriums.length === 0 && <p className="helper-text">Chưa có phòng thuộc rạp đang hoạt động.</p>}
-              <label className="field">Thời gian bắt đầu<input type="datetime-local" min={showtimeStartMin} value={showtimeForm.startsAt} onChange={(event) => setShowtimeForm({ ...showtimeForm, startsAt: event.target.value })} required /></label>
+              <label className="field">Thời gian bắt đầu<input type="datetime-local" min={showtimeStartMin} max={showtimeStartMax} value={showtimeForm.startsAt} onChange={(event) => setShowtimeForm({ ...showtimeForm, startsAt: event.target.value })} required /></label>
               <div className="form-grid">
                 <label className="field">Giá thường (VND)<input type="number" min="0" value={showtimeForm.regularPriceVnd} onChange={(event) => setShowtimeForm({ ...showtimeForm, regularPriceVnd: event.target.value })} required /></label>
                 <label className="field">Giá VIP (VND)<input type="number" min="0" value={showtimeForm.vipPriceVnd} onChange={(event) => setShowtimeForm({ ...showtimeForm, vipPriceVnd: event.target.value })} required /></label>
@@ -693,20 +703,7 @@ export default function AdminWorkspace() {
 
       {tab === 'accounts' && (
         <section className="panel">
-          <div className="panel-heading"><div><p className="eyebrow">PHÂN QUYỀN</p><h2>Tài khoản</h2></div></div>
-          <div className="workspace-tabs" role="group" aria-label="Lọc theo loại tài khoản">
-            {accountRoles.map(([role, label]) => (
-              <button
-                className={accountRole === role ? 'active' : ''}
-                key={role}
-                type="button"
-                aria-pressed={accountRole === role}
-                onClick={() => filterAccountsByRole(role)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <div className="panel-heading"><div><p className="eyebrow">PHÂN QUYỀN</p><h2>Tài khoản khách hàng</h2></div></div>
           <form className="inline-form" onSubmit={(event) => { event.preventDefault(); perform(() => loadUsers(), '', false) }}>
             <label className="field">Tìm theo tên, email hoặc số điện thoại<input value={search} onChange={(event) => setSearch(event.target.value)} /></label>
             <button className="submit-button compact" type="submit" disabled={busy}>Tìm</button>
@@ -741,15 +738,23 @@ export default function AdminWorkspace() {
               <label className="field">Họ tên<input value={staffForm.fullName} onChange={(event) => setStaffForm({ ...staffForm, fullName: event.target.value })} required /></label>
               <label className="field">Email<input type="email" value={staffForm.email} onChange={(event) => setStaffForm({ ...staffForm, email: event.target.value })} required /></label>
               <label className="field">Số điện thoại<input value={staffForm.phone} onChange={(event) => setStaffForm({ ...staffForm, phone: event.target.value })} required /></label>
-              <label className="field">Rạp<select required value={staffForm.cinemaId} onChange={(event) => setStaffForm({ ...staffForm, cinemaId: event.target.value })}><option value="">Chọn rạp</option>{cinemas.filter((cinema) => cinema.status === 'ACTIVE').map((cinema) => <option key={cinema.id} value={cinema.id}>{cinema.name}</option>)}</select></label>
+              <label className="field">Mật khẩu<input type="password" minLength={8} maxLength={72} value={staffForm.password} onChange={(event) => setStaffForm({ ...staffForm, password: event.target.value })} required /></label>
               <button className="submit-button" type="submit" disabled={busy}>Tạo tài khoản</button>
             </form>
-            {temporaryPassword && <p className="form-message success-message">Mật khẩu tạm (chỉ hiển thị lần này): <code>{temporaryPassword}</code></p>}
           </section>
           <section className="panel">
             <div className="panel-heading"><div><p className="eyebrow">ĐỘI NGŨ</p><h2>Nhân viên</h2></div></div>
             <div className="record-list">
-              {staff.map((employee) => <article className="record-card" key={employee.id}><div><strong>{employee.full_name}</strong><p>{employee.staff_code} · {employee.email} · {employee.phone}</p><p>{employee.cinema_name} · {employee.status}</p></div></article>)}
+              {staff.map((employee) => (
+                <article className="record-card" key={employee.id}>
+                  <div>
+                    <strong>{employee.full_name}</strong>
+                    <p>{employee.staff_code} · {employee.email} · {employee.phone}</p>
+                    <p>{employee.cinema_name || 'Chưa phân rạp'} · {employee.status}</p>
+                  </div>
+                  <button className="secondary-button danger-button" type="button" disabled={busy} onClick={() => deleteStaff(employee)}>Xóa tài khoản</button>
+                </article>
+              ))}
               {staff.length === 0 && <p className="empty-state">Chưa có nhân viên.</p>}
             </div>
           </section>

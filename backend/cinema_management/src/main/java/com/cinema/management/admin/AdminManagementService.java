@@ -1,7 +1,8 @@
 package com.cinema.management.admin;
 
-import java.security.SecureRandom;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -25,8 +26,6 @@ import com.cinema.management.common.CinemaDtos.StaffUpdateRequest;
 @Service
 public class AdminManagementService {
 
-	private static final SecureRandom RANDOM = new SecureRandom();
-	private static final String PASSWORD_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
 	private final JdbcTemplate jdbcTemplate;
 	private final PasswordEncoder passwordEncoder;
 
@@ -96,23 +95,24 @@ public class AdminManagementService {
 		if (jdbcTemplate.queryForObject("SELECT COUNT(*) FROM users WHERE phone = ?", Integer.class, phone) > 0) {
 			throw new EmailAlreadyExistsException("Số điện thoại này đã được đăng ký");
 		}
-		if (jdbcTemplate.queryForObject("""
+		if (request.cinemaId() != null && jdbcTemplate.queryForObject("""
 				SELECT COUNT(*) FROM cinemas WHERE id = ? AND status = 'ACTIVE'
 				""", Integer.class, request.cinemaId()) == 0) {
 			throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy rạp đang hoạt động");
 		}
 
-		String temporaryPassword = temporaryPassword();
 		KeyHolder userKey = new GeneratedKeyHolder();
+		LocalDateTime createdAt = LocalDateTime.now(ZoneOffset.UTC);
 		jdbcTemplate.update(connection -> {
 			var statement = connection.prepareStatement("""
 					INSERT INTO users (email, full_name, phone, password, status, created_at)
-					VALUES (?, ?, ?, ?, 'ACTIVE', UTC_TIMESTAMP())
+					VALUES (?, ?, ?, ?, 'ACTIVE', ?)
 					""", java.sql.Statement.RETURN_GENERATED_KEYS);
 			statement.setString(1, email);
 			statement.setString(2, request.fullName().trim());
 			statement.setString(3, phone);
-			statement.setString(4, passwordEncoder.encode(temporaryPassword));
+			statement.setString(4, passwordEncoder.encode(request.password()));
+			statement.setObject(5, createdAt);
 			return statement;
 		}, userKey);
 		long userId = id(userKey);
@@ -124,9 +124,51 @@ public class AdminManagementService {
 				INSERT INTO staff_profiles (user_id, staff_code, cinema_id)
 				VALUES (?, ?, ?)
 				""", userId, staffCode, request.cinemaId());
-		Map<String, Object> staff = staffById(userId);
-		staff.put("temporaryPassword", temporaryPassword);
-		return staff;
+		return staffById(userId);
+	}
+
+	@Transactional
+	public void deleteStaff(long userId) {
+		List<Map<String, Object>> staff = jdbcTemplate.queryForList("""
+				SELECT u.id, EXISTS (
+					SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+					WHERE ur.user_id = u.id AND r.role_code = 'ADMIN'
+				) AS is_admin
+				FROM users u
+				JOIN staff_profiles sp ON sp.user_id = u.id
+				WHERE u.id = ?
+				""", userId);
+		if (staff.isEmpty()) {
+			throw new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy nhân viên");
+		}
+		Object adminFlag = staff.getFirst().get("is_admin");
+		boolean isAdmin = adminFlag instanceof Boolean bool
+				? bool
+				: ((Number) adminFlag).intValue() != 0;
+		if (isAdmin) {
+			throw new ApiException(HttpStatus.CONFLICT, "Không thể xóa tài khoản quản trị viên");
+		}
+		if (hasStaffActivity(userId)) {
+			throw new ApiException(HttpStatus.CONFLICT,
+					"Không thể xóa tài khoản nhân viên đã có dữ liệu làm việc hoặc giao dịch");
+		}
+		jdbcTemplate.update("DELETE FROM movie_favorites WHERE user_id = ?", userId);
+		jdbcTemplate.update("DELETE FROM user_roles WHERE user_id = ?", userId);
+		jdbcTemplate.update("DELETE FROM staff_profiles WHERE user_id = ?", userId);
+		jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
+	}
+
+	private boolean hasStaffActivity(long userId) {
+		return count("SELECT COUNT(*) FROM staff_shifts WHERE staff_user_id = ?", userId) > 0
+				|| count("SELECT COUNT(*) FROM ticket_checkins WHERE staff_user_id = ?", userId) > 0
+				|| count("SELECT COUNT(*) FROM bookings WHERE user_id = ? OR sold_by_staff_user_id = ?",
+						userId, userId) > 0
+				|| count("SELECT COUNT(*) FROM tickets WHERE current_owner_id = ?", userId) > 0;
+	}
+
+	private int count(String sql, Object... args) {
+		Integer value = jdbcTemplate.queryForObject(sql, Integer.class, args);
+		return value == null ? 0 : value;
 	}
 
 	@Transactional
@@ -269,14 +311,6 @@ public class AdminManagementService {
 			throw new ApiException(HttpStatus.NOT_FOUND, notFoundMessage);
 		}
 		return rows.getFirst();
-	}
-
-	private String temporaryPassword() {
-		StringBuilder password = new StringBuilder(14);
-		for (int index = 0; index < 14; index++) {
-			password.append(PASSWORD_CHARS.charAt(RANDOM.nextInt(PASSWORD_CHARS.length())));
-		}
-		return password.toString();
 	}
 
 	private static long id(KeyHolder holder) {

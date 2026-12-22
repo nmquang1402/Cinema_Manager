@@ -16,6 +16,7 @@ function todayInVietnam() {
 }
 
 export default function StaffWorkspace() {
+  const [tab, setTab] = useState('checkin')
   const [query, setQuery] = useState('')
   const [cinemas, setCinemas] = useState([])
   const [cinemaId, setCinemaId] = useState('')
@@ -47,6 +48,11 @@ export default function StaffWorkspace() {
       })
       .catch((requestError) => setError(errorMessage(requestError)))
       .finally(() => setCinemaLoading(false))
+    apiRequest('/api/staff/shifts/current')
+      .then((current) => {
+        if (current?.status === 'IN_PROGRESS') setShift(current)
+      })
+      .catch((requestError) => setError(errorMessage(requestError)))
   }, [])
 
   useEffect(() => {
@@ -174,6 +180,8 @@ export default function StaffWorkspace() {
     action(async () => {
       const result = await apiRequest('/api/staff/shifts/end', { method: 'POST' })
       setShift(result)
+      setTickets([])
+      setQuery('')
       setMessage('Đã kết thúc ca làm.')
     })
   }
@@ -254,36 +262,55 @@ export default function StaffWorkspace() {
 
   return (
     <div className="workspace-content">
+      <nav className="workspace-tabs menu-bar" aria-label="Chức năng nhân viên">
+        {[
+          ['checkin', 'Tra cứu & check-in'],
+          ['shift', 'Ca làm việc'],
+          ['sale', 'Bán vé tại quầy'],
+        ].map(([value, label]) => (
+          <button className={tab === value ? 'active' : ''} key={value} onClick={() => setTab(value)} type="button">
+            {label}
+          </button>
+        ))}
+      </nav>
       {error && <p className="form-message error-message" role="alert">{error}</p>}
       {message && <p className="form-message success-message" role="status">{message}</p>}
-      <div className="workspace-columns">
+      {tab === 'checkin' && (
         <section className="panel">
           <div className="panel-heading"><div><p className="eyebrow">VẬN HÀNH</p><h2>Tra cứu & check-in vé</h2></div></div>
-          <form className="inline-form" onSubmit={search}>
-            <label className="field">
-              Mã vé, mã đặt chỗ hoặc số điện thoại
-              <input value={query} onChange={(event) => setQuery(event.target.value)} required />
-            </label>
-            <button className="submit-button compact" type="submit" disabled={busy}>Tra cứu</button>
-          </form>
-          <div className="record-list">
-            {tickets.map((ticket) => (
-              <article className="record-card" key={ticket.ticket_id}>
-                <div>
-                  <strong>{ticket.movie_title} · {ticket.seat_code}</strong>
-                  <p>{ticket.ticket_code} · Đơn {ticket.booking_code}</p>
-                  <p>{ticket.owner_name} · {ticket.owner_phone} · {formatDateTime(ticket.starts_at)}</p>
-                  <p>{ticket.cinema_name} · {ticket.auditorium_name} · {ticket.ticket_status}</p>
-                </div>
-                {ticket.ticket_status === 'BOOKED' && (
-                  <button className="submit-button compact" type="button" disabled={busy} onClick={() => checkIn(ticket.ticket_code)}>Check-in</button>
-                )}
-              </article>
-            ))}
-            {tickets.length === 0 && <p className="empty-state">Nhập mã vé, mã đặt chỗ hoặc số điện thoại để bắt đầu tra cứu.</p>}
-          </div>
+          {shift?.status !== 'IN_PROGRESS' ? (
+            <p className="empty-state">Bắt đầu ca làm để tra cứu và check-in vé.</p>
+          ) : (
+            <>
+              <form className="inline-form" onSubmit={search}>
+                <label className="field">
+                  Mã vé, mã đặt chỗ hoặc số điện thoại
+                  <input value={query} onChange={(event) => setQuery(event.target.value)} required />
+                </label>
+                <button className="submit-button compact" type="submit" disabled={busy}>Tra cứu</button>
+              </form>
+              <div className="record-list">
+                {tickets.map((ticket) => (
+                  <article className="record-card" key={ticket.ticket_id}>
+                    <div>
+                      <strong>{ticket.movie_title} · {ticket.seat_code}</strong>
+                      <p>{ticket.ticket_code} · Đơn {ticket.booking_code}</p>
+                      <p>{ticket.owner_name} · {ticket.owner_phone} · {formatDateTime(ticket.starts_at)}</p>
+                      <p>{ticket.cinema_name} · {ticket.auditorium_name} · {ticket.ticket_status}</p>
+                    </div>
+                    {ticket.ticket_status === 'BOOKED' && (
+                      <button className="submit-button compact" type="button" disabled={busy} onClick={() => checkIn(ticket.ticket_code)}>Check-in</button>
+                    )}
+                  </article>
+                ))}
+                {tickets.length === 0 && <p className="empty-state">Nhập mã vé, mã đặt chỗ hoặc số điện thoại để bắt đầu tra cứu.</p>}
+              </div>
+            </>
+          )}
         </section>
+      )}
 
+      {tab === 'shift' && (
         <section className="panel">
           <div className="panel-heading"><div><p className="eyebrow">CA LÀM VIỆC</p><h2>{shift?.status === 'IN_PROGRESS' ? 'Ca đang mở' : 'Chấm công'}</h2></div></div>
           {shift?.status === 'IN_PROGRESS' ? (
@@ -305,7 +332,9 @@ export default function StaffWorkspace() {
             </form>
           )}
         </section>
+      )}
 
+      {tab === 'sale' && (
         <section className="panel panel-wide">
           <div className="panel-heading"><div><p className="eyebrow">BÁN TẠI QUẦY</p><h2>Bán vé cho khách không có tài khoản</h2></div></div>
           {shift?.status !== 'IN_PROGRESS' ? (
@@ -458,7 +487,7 @@ export default function StaffWorkspace() {
             </>
           )}
         </section>
-      </div>
+      )}
     </div>
   )
 }

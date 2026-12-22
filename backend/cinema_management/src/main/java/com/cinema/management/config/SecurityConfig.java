@@ -81,7 +81,7 @@ public class SecurityConfig {
 								"/actuator/health", "/uploads/**")
 						.permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/customer/movies", "/api/customer/showtimes",
-								"/api/customer/showtimes/*/seats")
+								"/api/customer/showtimes/*/seats", "/api/customer/cinemas")
 						.permitAll()
 						.requestMatchers("/api/customer/**").hasRole("CUSTOMER")
 						.requestMatchers("/api/staff/**").hasAnyRole("STAFF", "ADMIN")

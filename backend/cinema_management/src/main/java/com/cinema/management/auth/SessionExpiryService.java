@@ -1,18 +1,16 @@
 package com.cinema.management.auth;
 
+import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 
 import org.springframework.stereotype.Service;
 
 @Service
 public class SessionExpiryService {
 
-	private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+	private static final Duration SESSION_LIFETIME = Duration.ofHours(1);
 
 	public Instant expirationFor(Instant authenticatedAt) {
-		LocalDate nextLocalDate = authenticatedAt.atZone(VIETNAM_ZONE).toLocalDate().plusDays(1);
-		return nextLocalDate.atStartOfDay(VIETNAM_ZONE).toInstant();
+		return authenticatedAt.plus(SESSION_LIFETIME);
 	}
 }

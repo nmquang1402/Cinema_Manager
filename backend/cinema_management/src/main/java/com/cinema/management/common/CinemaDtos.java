@@ -147,7 +147,9 @@ public final class CinemaDtos {
 			@NotBlank
 			@Size(max = 20)
 			String phone,
-			@NotNull
+			@NotBlank(message = "Vui lòng nhập mật khẩu")
+			@Size(min = 8, max = 72, message = "Mật khẩu phải có từ 8 đến 72 ký tự")
+			String password,
 			@Positive
 			Long cinemaId) {
 	}

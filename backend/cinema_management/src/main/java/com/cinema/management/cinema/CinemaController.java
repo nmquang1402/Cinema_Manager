@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -37,8 +36,14 @@ public class CinemaController {
 	@GetMapping("/api/customer/showtimes")
 	public List<Map<String, Object>> customerShowtimes(
 			@RequestParam(required = false) Long movieId,
+			@RequestParam(required = false) Long cinemaId,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-		return cinemaService.showtimes(movieId, date, false);
+		return cinemaService.showtimes(movieId, cinemaId, date, false);
+	}
+
+	@GetMapping("/api/customer/cinemas")
+	public List<Map<String, Object>> customerCinemas() {
+		return cinemaService.publicCinemas();
 	}
 
 	@GetMapping("/api/customer/showtimes/{showtimeId}/seats")
@@ -95,8 +100,9 @@ public class CinemaController {
 	@GetMapping("/api/admin/showtimes")
 	public List<Map<String, Object>> adminShowtimes(
 			@RequestParam(required = false) Long movieId,
+			@RequestParam(required = false) Long cinemaId,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-		return cinemaService.showtimes(movieId, date, true);
+		return cinemaService.showtimes(movieId, cinemaId, date, true);
 	}
 
 	@PostMapping("/api/admin/showtimes")

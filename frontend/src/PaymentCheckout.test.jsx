@@ -94,6 +94,31 @@ describe('PaymentCheckout', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 
+  it('shows a success popup after payment and navigates to tickets on confirm', async () => {
+    apiRequest.mockResolvedValue({
+      id: 96,
+      booking_id: 17,
+      provider: 'MOMO',
+      status: 'SUCCESS',
+      qr_payload: '000201010212-PAYMENT-QR',
+    })
+    const navigateToTickets = vi.fn()
+
+    render(
+      <PaymentCheckout
+        booking={booking}
+        paymentId={96}
+        navigateToTickets={navigateToTickets}
+      />,
+    )
+
+    const dialog = await screen.findByRole('dialog', { name: 'Thanh toán thành công' })
+    expect(dialog).toBeInTheDocument()
+    expect(screen.queryByText('Thanh toán thành công. Vé đã được phát hành.')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }))
+    expect(navigateToTickets).toHaveBeenCalledTimes(1)
+  })
+
   it('shows an explicit error when the payment belongs to a different booking', async () => {
     apiRequest.mockResolvedValue({
       id: 93,

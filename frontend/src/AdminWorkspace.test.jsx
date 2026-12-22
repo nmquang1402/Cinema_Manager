@@ -9,17 +9,17 @@ vi.mock('./api.js', async (importOriginal) => {
   return { ...actual, apiRequest: vi.fn() }
 })
 
-describe('AdminWorkspace account roles', () => {
+describe('AdminWorkspace customer accounts', () => {
   beforeEach(() => {
     apiRequest.mockReset()
     apiRequest.mockImplementation(async (path) => {
-      if (path.startsWith('/api/admin/users')) {
+      if (path.startsWith('/api/admin/customers')) {
         return [{
           id: 1,
           full_name: 'Nguyễn An',
           email: 'an@example.com',
           phone: '0900000000',
-          roles: 'CUSTOMER,STAFF',
+          roles: 'CUSTOMER',
           status: 'ACTIVE',
           created_at: '2026-01-15T10:00:00Z',
         }]
@@ -30,34 +30,29 @@ describe('AdminWorkspace account roles', () => {
 
   afterEach(cleanup)
 
-  async function openAccounts() {
+  it('shows only customers without the role filter tabs', async () => {
     render(<AdminWorkspace />)
     fireEvent.click(screen.getByRole('button', { name: 'Tài khoản' }))
-    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/admin/users'))
-  }
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/admin/customers'))
 
-  it('filters users by each role and omits the role parameter for all accounts', async () => {
-    await openAccounts()
-    const roleFilters = within(screen.getByRole('group', { name: 'Lọc theo loại tài khoản' }))
-
-    for (const [label, role] of [
-      ['Khách hàng', 'CUSTOMER'],
-      ['Nhân viên', 'STAFF'],
-      ['Quản trị viên', 'ADMIN'],
-    ]) {
-      fireEvent.click(roleFilters.getByRole('button', { name: label }))
-      await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith(`/api/admin/users?role=${role}`))
-    }
-
-    fireEvent.click(roleFilters.getByRole('button', { name: 'Tất cả' }))
-    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('/api/admin/users'))
-    expect(apiRequest).not.toHaveBeenCalledWith('/api/admin/users?role=ALL')
+    expect(await screen.findByLabelText('Vai trò: Khách hàng')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Lọc theo loại tài khoản' })).not.toBeInTheDocument()
+    expect(apiRequest).not.toHaveBeenCalledWith('/api/admin/users')
   })
 
-  it('shows every assigned role with a localized label', async () => {
-    await openAccounts()
+  it('searches customers by query', async () => {
+    render(<AdminWorkspace />)
+    fireEvent.click(screen.getByRole('button', { name: 'Tài khoản' }))
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/admin/customers'))
 
-    expect(await screen.findByLabelText('Vai trò: Khách hàng, Nhân viên')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Tìm theo tên, email hoặc số điện thoại'), {
+      target: { value: 'an@example.com' },
+    })
+    fireEvent.submit(screen.getByRole('button', { name: 'Tìm' }).closest('form'))
+
+    await waitFor(() => {
+      expect(apiRequest).toHaveBeenCalledWith('/api/admin/customers?query=an%40example.com')
+    })
   })
 })
 
@@ -148,6 +143,92 @@ describe('AdminWorkspace showtime start date', () => {
 
     const startInput = within(createPanel).getByLabelText('Thời gian bắt đầu')
     expect(startInput).toHaveAttribute('min', '2099-05-01T00:00')
+    expect(startInput).toHaveAttribute('max', '2099-06-01T23:59')
+  })
+
+  it('rejects a showtime after the movie showing end date', async () => {
+    render(<AdminWorkspace />)
+    fireEvent.click(screen.getByRole('button', { name: 'Suất chiếu' }))
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/admin/showtimes'))
+
+    const createPanel = screen.getByRole('heading', { name: 'Tạo suất chiếu' }).closest('section')
+    fireEvent.change(within(createPanel).getByLabelText('Phim'), { target: { value: '3' } })
+    fireEvent.change(within(createPanel).getByLabelText('Phòng'), { target: { value: '1' } })
+    fireEvent.change(within(createPanel).getByLabelText('Thời gian bắt đầu'), {
+      target: { value: '2099-06-02T10:00' },
+    })
+    fireEvent.submit(createPanel.querySelector('form'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Suất chiếu không được vượt quá ngày kết thúc chiếu của phim',
+    )
+    expect(apiRequest).not.toHaveBeenCalledWith('/api/admin/showtimes', expect.objectContaining({ method: 'POST' }))
+  })
+})
+
+describe('AdminWorkspace staff creation', () => {
+  beforeEach(() => {
+    apiRequest.mockReset()
+    apiRequest.mockImplementation(async (path) => {
+      if (path === '/api/admin/staff') return []
+      return []
+    })
+  })
+
+  afterEach(cleanup)
+
+  it('creates a staff account with the password entered by the admin without choosing a cinema', async () => {
+    render(<AdminWorkspace />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nhân viên' }))
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/admin/staff'))
+
+    expect(screen.queryByLabelText('Rạp')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Họ tên'), { target: { value: 'Nhân Viên Mới' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'staff@example.com' } })
+    fireEvent.change(screen.getByLabelText('Số điện thoại'), { target: { value: '0900000099' } })
+    fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'staff-pass-123' } })
+    fireEvent.submit(screen.getByRole('button', { name: 'Tạo tài khoản' }).closest('form'))
+
+    await waitFor(() => {
+      expect(apiRequest).toHaveBeenCalledWith('/api/admin/staff', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: 'Nhân Viên Mới',
+          email: 'staff@example.com',
+          phone: '0900000099',
+          password: 'staff-pass-123',
+        }),
+      })
+    })
+  })
+
+  it('deletes a staff account from the staff list after confirmation', async () => {
+    apiRequest.mockImplementation(async (path, options = {}) => {
+      if (path === '/api/admin/staff' && (!options.method || options.method === 'GET')) {
+        return [{
+          id: 9,
+          full_name: 'Nhân Viên Cũ',
+          staff_code: 'STF-0009',
+          email: 'old.staff@example.com',
+          phone: '0900000009',
+          cinema_name: null,
+          status: 'ACTIVE',
+        }]
+      }
+      if (path === '/api/admin/staff/9' && options.method === 'DELETE') return null
+      return []
+    })
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<AdminWorkspace />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nhân viên' }))
+
+    expect(await screen.findByText('Nhân Viên Cũ')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa tài khoản' }))
+
+    await waitFor(() => {
+      expect(apiRequest).toHaveBeenCalledWith('/api/admin/staff/9', { method: 'DELETE' })
+    })
+    confirmSpy.mockRestore()
   })
 })
 

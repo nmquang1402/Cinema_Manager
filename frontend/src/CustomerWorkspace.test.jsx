@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomerWorkspace from './CustomerWorkspace.jsx'
@@ -89,67 +89,53 @@ describe('CustomerWorkspace payment selection', () => {
     expect(apiRequest).not.toHaveBeenCalledWith('/api/customer/ticket-passes')
   })
 
-  it('shows only movie titles in the booking picker without a favorite button', async () => {
-    apiRequest.mockImplementation(async (path) => {
-      if (path === '/api/customer/movies') return [movie]
-      if (path === '/api/customer/bookings' || path === '/api/customer/tickets'
-        || path === '/api/customer/movies/favorites') return []
-      if (path.startsWith('/api/customer/showtimes?')) return []
-      throw new Error(`Unexpected API request: ${path}`)
-    })
+  it('does not render the old booking tab in the customer account', async () => {
+    render(<CustomerWorkspace />)
 
-    render(<CustomerWorkspace initialTab="booking" />)
-
-    const option = await screen.findByRole('option', { name: 'Phim đã lưu thử' })
-    expect(option).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: /NOW_SHOWING/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Lưu phim' })).not.toBeInTheDocument()
+    await screen.findByText('Phim kiểm thử')
+    expect(screen.queryByRole('button', { name: 'Đặt vé' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Đơn đặt vé' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Vé của tôi' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Phim đã lưu' })).toBeInTheDocument()
   })
 
-  it('renders the configured seat-map dimensions and live availability', async () => {
-    const seats = Array.from({ length: 30 }, (_, index) => {
-      const row = String.fromCharCode(65 + Math.floor(index / 6))
-      const number = (index % 6) + 1
-      return {
-        showtime_seat_id: index + 1,
-        seat_id: index + 1,
-        seat_row: row,
-        seat_number: number,
-        seat_code: `${row}${number}`,
-        seat_type: 'REGULAR',
-        status: index === 1 ? 'BOOKED' : 'AVAILABLE',
-        price_vnd: 100000,
-      }
-    })
+  it('opens the tickets tab from the tab query parameter and shows movie title, seat and ticket code', async () => {
+    window.history.replaceState({}, '', '/customer?tab=tickets')
     apiRequest.mockImplementation(async (path) => {
-      if (path === '/api/customer/movies') return [movie]
-      if (path === '/api/customer/bookings' || path === '/api/customer/tickets'
-        || path === '/api/customer/movies/favorites') return []
-      if (path.startsWith('/api/customer/showtimes?')) {
+      if (path === '/api/customer/bookings') return []
+      if (path === '/api/customer/tickets') {
         return [{
-          id: 501,
-          starts_at: '2026-12-20T10:00:00',
-          cinema_name: 'Rạp thử',
-          auditorium_name: 'Phòng 5x6',
-          regular_price_vnd: 100000,
-          vip_price_vnd: 150000,
+          ticket_id: 1,
+          ticket_code: 'TK-ABC123',
+          movie_title: 'Phim kiểm thử',
+          seat_code: 'A1',
+          cinema_name: 'Rạp 1',
+          ticket_status: 'BOOKED',
         }]
       }
-      if (path === '/api/customer/showtimes/501/seats') {
-        return { seat_rows: 5, seat_columns: 6, seats }
-      }
+      if (path === '/api/customer/movies/favorites') return []
       throw new Error(`Unexpected API request: ${path}`)
     })
 
-    render(<CustomerWorkspace initialTab="booking" />)
-    fireEvent.click(await screen.findByRole('button', { name: /Rạp thử · Phòng 5x6/ }))
+    render(<CustomerWorkspace />)
 
-    const grid = await screen.findByRole('grid', { name: 'Sơ đồ ghế' })
-    expect(grid).toHaveAttribute('data-seat-rows', '5')
-    expect(grid).toHaveAttribute('data-seat-columns', '6')
-    expect(grid.querySelectorAll('button')).toHaveLength(30)
-    expect(grid).toHaveStyle({ gridTemplateColumns: 'repeat(6, minmax(0, 1fr))' })
-    expect(screen.getByRole('button', { name: 'A1' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'A2' })).toBeDisabled()
+    expect(await screen.findByText('Phim kiểm thử')).toBeInTheDocument()
+    expect(screen.getByText(/A1/)).toBeInTheDocument()
+    expect(screen.getByText('TK-ABC123')).toBeInTheDocument()
+    expect(screen.queryByText(/Rạp 1/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/BOOKED/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Chi tiết vé TK-ABC123' })
+    expect(within(dialog).getByText('Phim kiểm thử')).toBeInTheDocument()
+    expect(within(dialog).getByText('Rạp 1')).toBeInTheDocument()
+    expect(within(dialog).getByText('Chưa check-in')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('img', { name: /Mã QR/ })).not.toBeInTheDocument()
+    expect(within(dialog).getByText('Đọc số điện thoại hoặc mã vé cho nhân viên để check-in khi vào rạp.'))
+      .toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    window.history.replaceState({}, '', '/')
   })
 })

@@ -844,6 +844,7 @@ public class BookingService {
 		if (cinemaIds.isEmpty()) {
 			throw new ApiException(HttpStatus.CONFLICT, "Bạn chưa bắt đầu ca làm");
 		}
+		String phone = normalizePhone(value);
 		return jdbcTemplate.queryForList("""
 				SELECT t.id AS ticket_id, t.ticket_code, t.status AS ticket_status, b.booking_code,
 					COALESCE(u.full_name, b.buyer_name) AS owner_name,
@@ -860,9 +861,21 @@ public class BookingService {
 				JOIN seats s ON s.id = ss.seat_id
 				LEFT JOIN users u ON u.id = t.current_owner_id
 				WHERE c.id = ? AND (t.ticket_code = ? OR b.booking_code = ?
+					OR COALESCE(u.phone, b.buyer_phone) = ?
 					OR COALESCE(u.phone, b.buyer_phone) = ?)
 				ORDER BY st.starts_at, s.seat_row, s.seat_number
-				""", cinemaIds.getFirst(), value, value, value);
+				""", cinemaIds.getFirst(), value, value, value, phone);
+	}
+
+	private static String normalizePhone(String value) {
+		String digits = value.replaceAll("\\D", "");
+		if (digits.length() == 9) {
+			return "0" + digits;
+		}
+		if (digits.startsWith("84") && digits.length() == 11) {
+			return "0" + digits.substring(2);
+		}
+		return digits;
 	}
 
 	@Transactional
@@ -947,6 +960,16 @@ public class BookingService {
 		}, key);
 		return one("SELECT id, staff_user_id, cinema_id, started_at, ended_at, status FROM staff_shifts WHERE id = ?",
 				id(key), "Không tìm thấy ca làm");
+	}
+
+	public Map<String, Object> currentShift(long staffUserId) {
+		List<Map<String, Object>> shifts = jdbcTemplate.queryForList("""
+				SELECT id, staff_user_id, cinema_id, started_at, ended_at, status
+				FROM staff_shifts
+				WHERE staff_user_id = ? AND status = 'IN_PROGRESS'
+				ORDER BY id DESC
+				""", staffUserId);
+		return shifts.isEmpty() ? null : shifts.getFirst();
 	}
 
 	public List<Map<String, Object>> activeCinemas() {

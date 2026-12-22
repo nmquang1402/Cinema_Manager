@@ -34,7 +34,16 @@ function homeForUser(user) {
   return '/'
 }
 
-function Header({ user, onLogout }) {
+function Header({
+  user,
+  onLogout,
+  cinemas = [],
+  selectedCinemaId = '',
+  onCinemaChange,
+  selectedMovieStatus = '',
+  onMovieStatusChange,
+  showStatusSelector = true,
+}) {
   const accountHref = user?.roles?.includes('CUSTOMER') ? '/customer' : homeForUser(user)
   return (
     <header className="site-header">
@@ -43,8 +52,41 @@ function Header({ user, onLogout }) {
         <span>Lotte <small>CINEMA</small></span>
       </a>
       <nav aria-label="Điều hướng chính">
-        <a href="/#phim">Phim</a>
-        <a href="/#ve-chung-toi">Về chúng tôi</a>
+        <label className="header-select">
+          <span className="header-select-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Zm0-8.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z" />
+            </svg>
+          </span>
+          <select
+            aria-label="Chọn rạp phim"
+            value={selectedCinemaId}
+            onChange={(event) => onCinemaChange?.(event.target.value)}
+          >
+            <option value="">Tất cả rạp</option>
+            {cinemas.map((cinema) => (
+              <option key={cinema.id} value={String(cinema.id)}>{cinema.name}</option>
+            ))}
+          </select>
+        </label>
+        {showStatusSelector && (
+          <label className="header-select">
+            <span className="header-select-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false">
+                <path d="M4 5h16v14H4V5Zm3 3v2h2V8H7Zm0 4v2h2v-2H7Zm8-4v2h2V8h-2Zm0 4v2h2v-2h-2ZM7 15v2h2v-2H7Zm8 0v2h2v-2h-2Z" />
+              </svg>
+            </span>
+            <select
+              aria-label="Chọn trạng thái phim"
+              value={selectedMovieStatus}
+              onChange={(event) => onMovieStatusChange?.(event.target.value)}
+            >
+              <option value="">Đang chiếu &amp; sắp chiếu</option>
+              <option value="NOW_SHOWING">Đang chiếu</option>
+              <option value="COMING_SOON">Sắp chiếu</option>
+            </select>
+          </label>
+        )}
       </nav>
       <div className="header-account">
         {user ? (
@@ -65,7 +107,7 @@ function Header({ user, onLogout }) {
 
 function SiteFooter() {
   return (
-    <footer className="site-footer" id="ve-chung-toi">
+    <footer className="site-footer">
       <a className="brand footer-brand" href="/">
         <span className="brand-mark" aria-hidden="true">L</span>
         <span>Lotte <small>CINEMA</small></span>
@@ -80,15 +122,23 @@ function SiteFooter() {
   )
 }
 
-function HomePage({ user, onLogout }) {
+function HomePage({
+  user,
+  onLogout,
+  cinemas,
+  selectedCinemaId,
+  onCinemaChange,
+  selectedMovieStatus,
+  onMovieStatusChange,
+}) {
   const [movies, setMovies] = useState([])
   const [favoriteIds, setFavoriteIds] = useState(new Set())
   const [query, setQuery] = useState('')
-  const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [savingFavoriteId, setSavingFavoriteId] = useState(null)
   const isCustomer = user?.roles?.includes('CUSTOMER')
+  const status = selectedMovieStatus
 
   useEffect(() => {
     const targetId = window.location.hash.slice(1)
@@ -153,7 +203,15 @@ function HomePage({ user, onLogout }) {
 
   return (
     <>
-      <Header user={user} onLogout={onLogout} />
+      <Header
+        user={user}
+        onLogout={onLogout}
+        cinemas={cinemas}
+        selectedCinemaId={selectedCinemaId}
+        onCinemaChange={onCinemaChange}
+        selectedMovieStatus={selectedMovieStatus}
+        onMovieStatusChange={onMovieStatusChange}
+      />
       <main>
         <section className="movies-section" id="phim">
           <div className="section-heading">
@@ -162,24 +220,6 @@ function HomePage({ user, onLogout }) {
           </div>
           <div className="catalog-controls">
             <label className="field">Tìm phim<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nhập tên phim" /></label>
-            <fieldset className="status-filter">
-              <legend>Trạng thái</legend>
-              {[
-                ['', 'Tất cả'],
-                ['NOW_SHOWING', 'Đang chiếu'],
-                ['COMING_SOON', 'Sắp chiếu'],
-              ].map(([value, label]) => (
-                <button
-                  aria-pressed={status === value}
-                  className={status === value ? 'active' : ''}
-                  key={value || 'all'}
-                  onClick={() => setStatus(value)}
-                  type="button"
-                >
-                  {label}
-                </button>
-              ))}
-            </fieldset>
           </div>
           {error && <p className="form-message error-message" role="alert">{error}</p>}
           {loading && <p className="empty-state">Đang tải phim…</p>}
@@ -255,7 +295,16 @@ function getTrailerDisplay(trailerUrl) {
   }
 }
 
-function MovieDetailPage({ movieId, user, onLogout }) {
+function MovieDetailPage({
+  movieId,
+  user,
+  onLogout,
+  cinemas,
+  selectedCinemaId,
+  onCinemaChange,
+  selectedMovieStatus,
+  onMovieStatusChange,
+}) {
   const [movie, setMovie] = useState(null)
   const [showtimes, setShowtimes] = useState([])
   const [date, setDate] = useState('')
@@ -313,6 +362,7 @@ function MovieDetailPage({ movieId, user, onLogout }) {
     if (!movieId) return
     const params = new URLSearchParams({ movieId })
     if (date) params.set('date', date)
+    if (selectedCinemaId) params.set('cinemaId', selectedCinemaId)
     apiRequest(`/api/customer/showtimes?${params}`)
       .then((items) => {
         setShowtimes(items)
@@ -321,7 +371,7 @@ function MovieDetailPage({ movieId, user, onLogout }) {
         setSelectedSeatIds([])
       })
       .catch((requestError) => setError(errorMessage(requestError)))
-  }, [movieId, date])
+  }, [movieId, date, selectedCinemaId])
 
   useEffect(() => {
     if (!showtimeId) {
@@ -405,7 +455,16 @@ function MovieDetailPage({ movieId, user, onLogout }) {
 
   return (
     <>
-      <Header user={user} onLogout={onLogout} />
+      <Header
+        user={user}
+        onLogout={onLogout}
+        cinemas={cinemas}
+        selectedCinemaId={selectedCinemaId}
+        onCinemaChange={onCinemaChange}
+        selectedMovieStatus={selectedMovieStatus}
+        onMovieStatusChange={onMovieStatusChange}
+        showStatusSelector={false}
+      />
       <main className="movie-detail-page">
         <a className="back-home" href="/#phim">← Trở về danh sách phim</a>
         {loading && <p className="empty-state">Đang tải thông tin phim…</p>}
@@ -556,7 +615,17 @@ function positiveRouteId(value) {
   return Number.isSafeInteger(parsed) ? parsed : null
 }
 
-function CustomerPaymentPage({ bookingId, paymentId, user, onLogout }) {
+function CustomerPaymentPage({
+  bookingId,
+  paymentId,
+  user,
+  onLogout,
+  cinemas,
+  selectedCinemaId,
+  onCinemaChange,
+  selectedMovieStatus,
+  onMovieStatusChange,
+}) {
   const [booking, setBooking] = useState(null)
   const [error, setError] = useState('')
 
@@ -577,12 +646,26 @@ function CustomerPaymentPage({ bookingId, paymentId, user, onLogout }) {
 
   return (
     <>
-      <Header user={user} onLogout={onLogout} />
+      <Header
+        user={user}
+        onLogout={onLogout}
+        cinemas={cinemas}
+        selectedCinemaId={selectedCinemaId}
+        onCinemaChange={onCinemaChange}
+        selectedMovieStatus={selectedMovieStatus}
+        onMovieStatusChange={onMovieStatusChange}
+      />
       <main className="payment-page">
         <a className="back-home" href="/customer">← Trở về tài khoản khách hàng</a>
         {error && <p className="form-message error-message" role="alert">{error}</p>}
         {!error && !booking && <p className="empty-state">Đang tải đơn đặt vé…</p>}
-        {booking && <PaymentCheckout booking={booking} paymentId={paymentId} />}
+        {booking && (
+          <PaymentCheckout
+            booking={booking}
+            paymentId={paymentId}
+            navigateToTickets={() => window.location.assign('/customer?tab=tickets')}
+          />
+        )}
       </main>
       <SiteFooter />
     </>
@@ -710,15 +793,12 @@ function AuthPage({ mode }) {
   )
 }
 
-const dashboardTitles = {
-  CUSTOMER: ['Tài khoản của tôi', 'Đặt vé, quản lý vé và xem các phim bạn đã lưu.'],
-  STAFF: ['Nhân viên làm việc', 'Tra cứu vé, check-in và quản lý ca làm việc.'],
-  ADMIN: ['Quản lý hệ thống', 'Quản lý nội dung, rạp, lịch chiếu, tài khoản và báo cáo.'],
-}
-
-function Dashboard({ user, role, onLogout }) {
+function Dashboard({
+  user,
+  role,
+  onLogout,
+}) {
   const hasRole = user?.roles?.includes(role) || (role === 'STAFF' && user?.roles?.includes('ADMIN'))
-  const [title, subtitle] = dashboardTitles[role]
 
   useEffect(() => {
     if (!user) window.location.replace('/login')
@@ -750,8 +830,6 @@ function Dashboard({ user, role, onLogout }) {
           </div>
         </header>
         <main className="dashboard-main">
-          <h1>{title}</h1>
-          <p className="dashboard-subtitle">{subtitle}</p>
           <Workspace />
           <a className="back-home dashboard-back" href="/">← Về trang chủ</a>
         </main>
@@ -765,10 +843,35 @@ export default function App() {
   const [user, setUser] = useState(null)
   const [authLoaded, setAuthLoaded] = useState(false)
   const [authError, setAuthError] = useState('')
+  const [cinemas, setCinemas] = useState([])
+  const [selectedCinemaId, setSelectedCinemaId] = useState(() => {
+    try {
+      return window.localStorage.getItem('selectedCinemaId') || ''
+    } catch {
+      return ''
+    }
+  })
+  const [selectedMovieStatus, setSelectedMovieStatus] = useState('')
   const path = window.location.pathname.replace(/\/+$/, '') || '/'
   const movieRoute = path.match(/^\/movies\/(\d+)$/)
   const paymentRoute = path === '/customer/payment'
   const isStaffOrAdmin = user?.roles?.some((role) => role === 'STAFF' || role === 'ADMIN')
+
+  function changeCinema(cinemaId) {
+    setSelectedCinemaId(cinemaId)
+    try {
+      if (cinemaId) window.localStorage.setItem('selectedCinemaId', cinemaId)
+      else window.localStorage.removeItem('selectedCinemaId')
+    } catch {
+      // Ignore storage errors (private mode, tests)
+    }
+  }
+
+  useEffect(() => {
+    apiRequest('/api/customer/cinemas')
+      .then((items) => setCinemas(Array.isArray(items) ? items : []))
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     apiRequest('/api/auth/me')
@@ -817,7 +920,13 @@ export default function App() {
   }
   if (path === '/customer' || path === '/staff' || path === '/admin') {
     const role = path.slice(1).toUpperCase()
-    return <Dashboard user={user} role={role} onLogout={logout} />
+    return (
+      <Dashboard
+        user={user}
+        role={role}
+        onLogout={logout}
+      />
+    )
   }
   if (paymentRoute) {
     if (!user?.roles?.includes('CUSTOMER')) {
@@ -844,16 +953,47 @@ export default function App() {
         </>
       )
     }
-    return <CustomerPaymentPage bookingId={bookingId} paymentId={paymentId} user={user} onLogout={logout} />
+    return (
+      <CustomerPaymentPage
+        bookingId={bookingId}
+        paymentId={paymentId}
+        user={user}
+        onLogout={logout}
+        cinemas={cinemas}
+        selectedCinemaId={selectedCinemaId}
+        onCinemaChange={changeCinema}
+        selectedMovieStatus={selectedMovieStatus}
+        onMovieStatusChange={setSelectedMovieStatus}
+      />
+    )
   }
   if (movieRoute) {
-    return <MovieDetailPage movieId={movieRoute[1]} user={user} onLogout={logout} />
+    return (
+      <MovieDetailPage
+        movieId={movieRoute[1]}
+        user={user}
+        onLogout={logout}
+        cinemas={cinemas}
+        selectedCinemaId={selectedCinemaId}
+        onCinemaChange={changeCinema}
+        selectedMovieStatus={selectedMovieStatus}
+        onMovieStatusChange={setSelectedMovieStatus}
+      />
+    )
   }
 
   return (
     <>
       {authError && <p className="connection-message" role="alert">{authError}</p>}
-      <HomePage user={user} onLogout={logout} />
+      <HomePage
+        user={user}
+        onLogout={logout}
+        cinemas={cinemas}
+        selectedCinemaId={selectedCinemaId}
+        onCinemaChange={changeCinema}
+        selectedMovieStatus={selectedMovieStatus}
+        onMovieStatusChange={setSelectedMovieStatus}
+      />
     </>
   )
 }

@@ -9,6 +9,7 @@ export default function PaymentCheckout({
   paymentId,
   onPaid,
   navigateToPayment,
+  navigateToTickets = () => window.location.assign('/customer?tab=tickets'),
 }) {
   const [payment, setPayment] = useState(null)
   const [qrDataUrl, setQrDataUrl] = useState('')
@@ -152,7 +153,6 @@ export default function PaymentCheckout({
             </a>
           )}
           {payment.status === 'PENDING' && <p className="helper-text">Trang sẽ tự cập nhật khi nhà cung cấp xác nhận giao dịch.</p>}
-          {payment.status === 'SUCCESS' && <p className="form-message success-message" role="status">Thanh toán thành công. Vé đã được phát hành.</p>}
           {payment.status === 'FAILED' && <p className="form-message error-message" role="alert">Giao dịch thất bại. Bạn có thể thử lại.</p>}
           {payment.status === 'CANCELLED' && <p className="form-message error-message" role="alert">Giao dịch đã bị hủy hoặc đơn đã hết hạn.</p>}
           {pollError && <p className="form-message error-message" role="alert">Không kiểm tra được trạng thái: {pollError}</p>}
@@ -163,6 +163,15 @@ export default function PaymentCheckout({
               navigateToPayment={navigateToPayment}
             />
           )}
+        </div>
+      )}
+      {payment?.status === 'SUCCESS' && (
+        <div className="modal-backdrop">
+          <div className="modal-dialog" role="dialog" aria-modal="true" aria-label="Thanh toán thành công">
+            <h2>Thanh toán thành công</h2>
+            <p>Đơn đặt vé {booking.booking_code} đã được thanh toán. Vé đã được phát hành.</p>
+            <button className="submit-button" type="button" onClick={navigateToTickets}>Xác nhận</button>
+          </div>
         </div>
       )}
     </section>

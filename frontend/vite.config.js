@@ -1,8 +1,11 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
-export default defineConfig({
-  plugins: [react()],
+export default defineConfig(async ({ mode }) => ({
+  plugins: [
+    react(),
+    ...(mode === 'mock' ? [(await import('./mock/demo.js')).demoPlugin()] : []),
+  ],
   test: {
     environment: 'jsdom',
   },
@@ -14,4 +17,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

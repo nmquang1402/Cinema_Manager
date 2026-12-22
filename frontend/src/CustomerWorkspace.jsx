@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { apiRequest, errorMessage, formatDateTime, formatMoney } from './api.js'
 import PaymentProviderOptions from './PaymentProviderOptions.jsx'
-import { buildSeatPositions } from './seatMap.js'
 
-const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
+function ticketStatusLabel(status) {
+  if (status === 'BOOKED') return 'Chưa check-in'
+  if (status === 'CHECKED_IN') return 'Đã check-in'
+  if (status === 'CANCELLED') return 'Đã hủy'
+  return status
+}
 
 function SectionMessage({ error, message }) {
   return (
@@ -14,45 +18,31 @@ function SectionMessage({ error, message }) {
   )
 }
 
+const tabs = [
+  ['bookings', 'Đơn đặt vé'],
+  ['tickets', 'Vé của tôi'],
+  ['favorites', 'Phim đã lưu'],
+]
+
 export default function CustomerWorkspace({
-  initialTab = 'booking',
-  showBooking = true,
+  initialTab = 'bookings',
   navigateToPayment,
 }) {
-  const [tab, setTab] = useState(initialTab === 'booking' && !showBooking ? 'bookings' : initialTab)
-  const [movies, setMovies] = useState([])
-  const [showtimes, setShowtimes] = useState([])
-  const [seatMap, setSeatMap] = useState(null)
+  const requestedTab = new URLSearchParams(window.location.search).get('tab')
+  const startingTab = tabs.some(([value]) => value === requestedTab)
+    ? requestedTab
+    : tabs.some(([value]) => value === initialTab)
+      ? initialTab
+      : 'bookings'
+  const [tab, setTab] = useState(startingTab)
   const [bookings, setBookings] = useState([])
   const [tickets, setTickets] = useState([])
   const [favorites, setFavorites] = useState([])
-  const [movieId, setMovieId] = useState(new URLSearchParams(window.location.search).get('movieId') || '')
-  const [showtimeId, setShowtimeId] = useState('')
-  const [date, setDate] = useState(today())
-  const [selectedSeatIds, setSelectedSeatIds] = useState([])
   const [payingBookingId, setPayingBookingId] = useState(null)
+  const [selectedTicket, setSelectedTicket] = useState(null)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-
-  const selectedMovie = useMemo(
-    () => movies.find((movie) => String(movie.id) === String(movieId)),
-    [movieId, movies],
-  )
-  const seats = seatMap?.seats || []
-  const seatPositions = buildSeatPositions(seatMap)
-  const tabs = showBooking
-    ? [
-      ['booking', 'Đặt vé'],
-      ['bookings', 'Đơn đặt vé'],
-      ['tickets', 'Vé của tôi'],
-      ['favorites', 'Phim đã lưu'],
-    ]
-    : [
-      ['bookings', 'Đơn đặt vé'],
-      ['tickets', 'Vé của tôi'],
-      ['favorites', 'Phim đã lưu'],
-    ]
 
   async function loadAccountData() {
     const [nextBookings, nextTickets, nextFavorites] = await Promise.all([
@@ -66,43 +56,8 @@ export default function CustomerWorkspace({
   }
 
   useEffect(() => {
-    apiRequest('/api/customer/movies')
-      .then((items) => {
-        setMovies(items)
-        if (!movieId && items.length) setMovieId(String(items[0].id))
-      })
-      .catch((requestError) => setError(errorMessage(requestError)))
     loadAccountData().catch((requestError) => setError(errorMessage(requestError)))
   }, [])
-
-  useEffect(() => {
-    if (!movieId || !date) {
-      setShowtimes([])
-      setShowtimeId('')
-      setSeatMap(null)
-      return
-    }
-    const params = new URLSearchParams({ movieId, date })
-    apiRequest(`/api/customer/showtimes?${params}`)
-      .then((items) => {
-        setShowtimes(items)
-        setShowtimeId('')
-        setSeatMap(null)
-        setSelectedSeatIds([])
-      })
-      .catch((requestError) => setError(errorMessage(requestError)))
-  }, [movieId, date])
-
-  useEffect(() => {
-    if (!showtimeId) {
-      setSeatMap(null)
-      setSelectedSeatIds([])
-      return
-    }
-    apiRequest(`/api/customer/showtimes/${showtimeId}/seats`)
-      .then(setSeatMap)
-      .catch((requestError) => setError(errorMessage(requestError)))
-  }, [showtimeId])
 
   async function runAction(action, successMessage) {
     setError('')
@@ -116,38 +71,6 @@ export default function CustomerWorkspace({
     } finally {
       setBusy(false)
     }
-  }
-
-  function toggleSeat(seat) {
-    if (seat.status !== 'AVAILABLE') return
-    const id = Number(seat.seat_id)
-    if (selectedSeatIds.includes(id)) {
-      setSelectedSeatIds((current) => current.filter((value) => value !== id))
-      setError('')
-      return
-    }
-    if (selectedSeatIds.length >= 10) {
-      setError('Mỗi đơn chỉ được chọn tối đa 10 ghế.')
-      return
-    }
-    setSelectedSeatIds((current) => [...current, id])
-    setError('')
-  }
-
-  async function createBooking() {
-    if (!showtimeId || selectedSeatIds.length === 0) {
-      setError('Hãy chọn suất chiếu và ít nhất một ghế.')
-      return
-    }
-    await runAction(async () => {
-      const booking = await apiRequest('/api/customer/bookings', {
-        method: 'POST',
-        body: JSON.stringify({ showtimeId: Number(showtimeId), seatIds: selectedSeatIds }),
-      })
-      setSelectedSeatIds([])
-      setMessage(`Đã giữ ghế. Mã đặt vé: ${booking.booking_code}. Vui lòng thanh toán trong 10 phút.`)
-      await Promise.all([loadAccountData(), apiRequest(`/api/customer/showtimes/${showtimeId}/seats`).then(setSeatMap)])
-    })
   }
 
   async function cancelBooking(bookingId) {
@@ -172,13 +95,9 @@ export default function CustomerWorkspace({
     }, isFavorite ? 'Đã bỏ lưu phim.' : 'Đã lưu phim.')
   }
 
-  function selectMovie(id) {
-    setMovieId(String(id))
-  }
-
   return (
     <div className="workspace-content">
-      <nav className="workspace-tabs" aria-label="Chức năng khách hàng">
+      <nav className="workspace-tabs menu-bar" aria-label="Chức năng khách hàng">
         {tabs.map(([value, label]) => (
           <button className={tab === value ? 'active' : ''} key={value} onClick={() => setTab(value)} type="button">
             {label}
@@ -186,100 +105,6 @@ export default function CustomerWorkspace({
         ))}
       </nav>
       <SectionMessage error={error} message={message} />
-
-      {tab === 'booking' && (
-        <div className="workspace-columns">
-          <section className="panel">
-            <div className="panel-heading">
-              <div><h2>Đặt vé xem phim</h2><p>Chọn phim và suất chiếu để đặt vé</p></div>
-            </div>
-            <label className="field">
-              Phim
-              <select value={movieId} onChange={(event) => selectMovie(event.target.value)}>
-                {movies.map((movie) => <option key={movie.id} value={movie.id}>{movie.title}</option>)}
-              </select>
-            </label>
-            {selectedMovie && (
-              <div className="selected-movie">
-                {selectedMovie.poster_url && <img src={selectedMovie.poster_url} alt="" />}
-                <div>
-                  <strong>{selectedMovie.title}</strong>
-                  <p>{selectedMovie.genres || 'Chưa phân loại'} · {selectedMovie.duration_minutes} phút</p>
-                  <p>{selectedMovie.synopsis}</p>
-                </div>
-              </div>
-            )}
-            <label className="field">
-              Ngày chiếu
-              <input type="date" min={today()} value={date} onChange={(event) => setDate(event.target.value)} />
-            </label>
-            <div className="showtime-list">
-              {showtimes.map((item) => (
-                <button
-                  type="button"
-                  className={`showtime-option${String(item.id) === String(showtimeId) ? ' selected' : ''}`}
-                  key={item.id}
-                  onClick={() => setShowtimeId(String(item.id))}
-                >
-                  <strong>{formatDateTime(item.starts_at)}</strong>
-                  <span>{item.cinema_name} · {item.auditorium_name}</span>
-                  <small>Ghế thường {formatMoney(item.regular_price_vnd)} · VIP {formatMoney(item.vip_price_vnd)}</small>
-                </button>
-              ))}
-              {showtimes.length === 0 && <p className="empty-state">Không có suất chiếu vào ngày này.</p>}
-            </div>
-          </section>
-
-          <section className="panel">
-            <div className="panel-heading">
-              <div><p className="eyebrow">SƠ ĐỒ GHẾ</p><h2>{seats.length ? `${selectedSeatIds.length} ghế đang chọn` : 'Chọn suất chiếu để xem ghế'}</h2></div>
-            </div>
-            {seatMap && (
-              <>
-                <div className="screen-label">MÀN HÌNH</div>
-                <div
-                  className="seat-grid"
-                  role="grid"
-                  aria-label="Sơ đồ ghế"
-                  data-seat-rows={seatMap.seat_rows}
-                  data-seat-columns={seatMap.seat_columns}
-                  style={{ gridTemplateColumns: `repeat(${seatMap.seat_columns}, minmax(0, 1fr))` }}
-                >
-                  {seatPositions.map(({ row, column, seat }) => {
-                    if (!seat) {
-                      return <span className="seat seat-empty" key={`empty-${row}-${column}`} aria-hidden="true" />
-                    }
-                    const selected = selectedSeatIds.includes(Number(seat.seat_id))
-                    return (
-                      <button
-                        key={seat.seat_id}
-                        type="button"
-                        disabled={seat.status !== 'AVAILABLE'}
-                        className={`seat ${seat.status.toLowerCase()} ${seat.seat_type.toLowerCase()}${selected ? ' selected' : ''}`}
-                        title={`${seat.seat_code} · ${seat.status} · ${formatMoney(seat.price_vnd)}`}
-                        aria-label={seat.seat_code}
-                        onClick={() => toggleSeat(seat)}
-                      >
-                        {seat.seat_code}
-                      </button>
-                    )
-                  })}
-                </div>
-                <div className="seat-legend">
-                  <span><i className="seat-dot available" /> Trống</span>
-                  <span><i className="seat-dot vip" /> VIP</span>
-                  <span><i className="seat-dot booked" /> Đã đặt</span>
-                  <span><i className="seat-dot selected" /> Đang chọn</span>
-                </div>
-                <button className="submit-button" type="button" disabled={busy || selectedSeatIds.length === 0} onClick={createBooking}>
-                  {busy ? 'Đang xử lý…' : 'Giữ ghế & tạo đơn'}
-                </button>
-                <p className="helper-text">Ghế được giữ tối đa 10 phút. Thanh toán trong mục “Đơn đặt vé”.</p>
-              </>
-            )}
-          </section>
-        </div>
-      )}
 
       {tab === 'bookings' && (
         <section className="panel">
@@ -319,12 +144,18 @@ export default function CustomerWorkspace({
           <div className="panel-heading"><div><h2>Vé của tôi</h2><p>Thông tin vé đã mua</p></div></div>
           <div className="record-list">
             {tickets.map((ticket) => (
-              <article className="record-card" key={ticket.ticket_id}>
+              <article className="record-card ticket-card" key={ticket.ticket_id}>
                 <div>
-                  <strong>{ticket.movie_title} · {ticket.seat_code}</strong>
-                  <p>{ticket.ticket_code} · {ticket.cinema_name} · {formatDateTime(ticket.starts_at)}</p>
-                  <p>Trạng thái: {ticket.ticket_status}</p>
+                  <strong className="ticket-movie-title">{ticket.movie_title}</strong>
+                  <p>{ticket.seat_code} · <code>{ticket.ticket_code}</code></p>
                 </div>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => setSelectedTicket(ticket)}
+                >
+                  Xem chi tiết
+                </button>
               </article>
             ))}
             {tickets.length === 0 && <p className="empty-state">Vé đã thanh toán sẽ xuất hiện tại đây.</p>}
@@ -354,7 +185,28 @@ export default function CustomerWorkspace({
           </div>
         </section>
       )}
+      {selectedTicket && (
+        <div className="modal-backdrop">
+          <div
+            className="modal-dialog ticket-detail-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Chi tiết vé ${selectedTicket.ticket_code}`}
+          >
+            <h2>{selectedTicket.movie_title}</h2>
+            <div className="ticket-detail-info">
+              <p><span>Ghế</span><strong>{selectedTicket.seat_code}</strong></p>
+              <p><span>Mã vé</span><strong>{selectedTicket.ticket_code}</strong></p>
+              <p><span>Rạp</span><strong>{selectedTicket.cinema_name}</strong></p>
+              <p><span>Phòng</span><strong>{selectedTicket.auditorium_name}</strong></p>
+              <p><span>Suất chiếu</span><strong>{formatDateTime(selectedTicket.starts_at)}</strong></p>
+              <p><span>Trạng thái</span><strong>{ticketStatusLabel(selectedTicket.ticket_status)}</strong></p>
+            </div>
+            <p className="helper-text">Đọc số điện thoại hoặc mã vé cho nhân viên để check-in khi vào rạp.</p>
+            <button className="submit-button" type="button" onClick={() => setSelectedTicket(null)}>Đóng</button>
+          </div>
+        </div>
+      )}
     </div>
-    
   )
 }

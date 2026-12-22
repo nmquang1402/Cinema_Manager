@@ -26,6 +26,7 @@ describe('customer payment route', () => {
 
   it('loads the customer booking and existing payment without creating a transaction', async () => {
     apiRequest.mockImplementation(async (path) => {
+      if (path === '/api/customer/cinemas') return []
       if (path === '/api/auth/me') return { id: 7, roles: ['CUSTOMER'], fullName: 'Test Customer' }
       if (path === '/api/customer/movies') return []
       if (path === '/api/customer/bookings/17') {
@@ -46,8 +47,8 @@ describe('customer payment route', () => {
     render(<App />)
 
     expect(await screen.findByText('Thanh toán đơn LM-17')).toBeInTheDocument()
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/api/customer/payments/93'))
     expect(apiRequest.mock.calls.some(([path]) => path === '/api/customer/bookings/17')).toBe(true)
-    expect(apiRequest).toHaveBeenCalledWith('/api/customer/payments/93')
     expect(apiRequest.mock.calls.some(([path]) => path.endsWith('/payments') && path.includes('/bookings/')))
       .toBe(false)
     expect(screen.getAllByRole('contentinfo')).toHaveLength(1)
@@ -55,6 +56,7 @@ describe('customer payment route', () => {
 
   it('rejects payment routes for users without the customer role', async () => {
     apiRequest.mockImplementation(async (path) => {
+      if (path === '/api/customer/cinemas') return []
       if (path === '/api/auth/me') return { id: 8, roles: ['STAFF'], fullName: 'Staff User' }
       if (path === '/api/customer/movies') return []
       throw new Error(`Unexpected API request: ${path}`)
@@ -70,6 +72,7 @@ describe('customer payment route', () => {
   it('rejects missing or malformed route IDs visibly', async () => {
     window.history.replaceState({}, '', '/customer/payment?bookingId=abc&paymentId=93')
     apiRequest.mockImplementation(async (path) => {
+      if (path === '/api/customer/cinemas') return []
       if (path === '/api/auth/me') return { id: 7, roles: ['CUSTOMER'], fullName: 'Test Customer' }
       if (path === '/api/customer/movies') return []
       throw new Error(`Unexpected API request: ${path}`)
@@ -101,14 +104,25 @@ describe('shared footer', () => {
     expect(screen.getAllByRole('contentinfo')).toHaveLength(1)
   })
 
-  it('renders the shared footer on role dashboards', async () => {
+  it('renders the shared footer on role dashboards without the old dashboard heading', async () => {
     window.history.replaceState({}, '', '/admin')
     apiRequest.mockResolvedValue({ id: 8, roles: ['ADMIN'], fullName: 'Admin User' })
 
     render(<App />)
 
-    expect(await screen.findByRole('heading', { name: 'Quản lý hệ thống' })).toBeInTheDocument()
+    expect(await screen.findByTestId('admin-workspace')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Quản lý hệ thống' })).not.toBeInTheDocument()
     expect(screen.getAllByRole('contentinfo')).toHaveLength(1)
+  })
+
+  it('hides the cinema selector in staff and admin dashboard headers', async () => {
+    window.history.replaceState({}, '', '/staff')
+    apiRequest.mockResolvedValue({ id: 9, roles: ['STAFF'], fullName: 'Staff User' })
+
+    render(<App />)
+
+    expect(await screen.findByTestId('staff-workspace')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Chọn rạp phim')).not.toBeInTheDocument()
   })
 
   it('keeps the footer visible while a role dashboard is loading', () => {
@@ -134,6 +148,7 @@ describe('customer movie favorites', () => {
   beforeEach(() => {
     apiRequest.mockReset()
     apiRequest.mockImplementation(async (path) => {
+      if (path === '/api/customer/cinemas') return []
       if (path === '/api/auth/me') return { id: 7, roles: ['CUSTOMER'], fullName: 'Test Customer' }
       if (path === '/api/customer/movies') return [movie]
       if (path === '/api/customer/movies/favorites') return []
@@ -146,6 +161,26 @@ describe('customer movie favorites', () => {
   afterEach(() => {
     cleanup()
     window.history.replaceState({}, '', '/')
+  })
+
+  it('filters movies from the header status selector', async () => {
+    window.history.replaceState({}, '', '/')
+    apiRequest.mockImplementation(async (path) => {
+      if (path === '/api/customer/cinemas') return [{ id: 1, name: 'Rạp 1' }]
+      if (path === '/api/auth/me') return { id: 7, roles: ['CUSTOMER'], fullName: 'Test Customer' }
+      if (path === '/api/customer/movies') return [movie]
+      if (path === '/api/customer/movies?status=COMING_SOON') return []
+      if (path === '/api/customer/movies/favorites') return []
+      throw new Error(`Unexpected API request: ${path}`)
+    })
+    render(<App />)
+
+    await screen.findByRole('heading', { name: 'Phim kiểm thử' })
+    fireEvent.change(screen.getByLabelText('Chọn trạng thái phim'), { target: { value: 'COMING_SOON' } })
+
+    await waitFor(() => {
+      expect(apiRequest.mock.calls.some(([path]) => path === '/api/customer/movies?status=COMING_SOON')).toBe(true)
+    })
   })
 
   it('lets customers save a movie from the catalog card', async () => {
@@ -189,6 +224,12 @@ describe('customer movie favorites', () => {
     })
     apiRequest.mockImplementation(async (path) => {
       if (path === '/api/auth/me') return { id: 7, roles: ['CUSTOMER'], fullName: 'Test Customer' }
+      if (path === '/api/customer/cinemas') {
+        return [
+          { id: 1, name: 'Rạp test' },
+          { id: 2, name: 'Rạp khác' },
+        ]
+      }
       if (path === '/api/customer/movies') return [movie]
       if (path === '/api/customer/movies/favorites') return []
       if (path === '/api/customer/showtimes?movieId=7') {
@@ -201,6 +242,7 @@ describe('customer movie favorites', () => {
           vip_price_vnd: 150000,
         }]
       }
+      if (path === '/api/customer/showtimes?movieId=7&cinemaId=2') return []
       if (path === '/api/customer/showtimes/501/seats') {
         return { seat_rows: 5, seat_columns: 6, seats }
       }
@@ -217,5 +259,11 @@ describe('customer movie favorites', () => {
     expect(grid.querySelectorAll('button')).toHaveLength(30)
     expect(screen.getByRole('button', { name: 'Ghế A1, còn trống' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Ghế A2, đã có người chọn' })).toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText('Chọn rạp phim'), { target: { value: '2' } })
+    await waitFor(() => {
+      expect(apiRequest).toHaveBeenCalledWith('/api/customer/showtimes?movieId=7&cinemaId=2')
+    })
+    expect(await screen.findByText(/Chưa có suất chiếu phù hợp/)).toBeInTheDocument()
   })
 })

@@ -89,4 +89,18 @@ class ShowtimeReleaseDateTest {
 
 		assertEquals("SCHEDULED", showtime.get("status"));
 	}
+
+	@Test
+	void rejectsShowtimeAfterMovieShowingEndDate() {
+		LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+		ShowtimeRequest request = new ShowtimeRequest(
+				1L, 1L,
+				today.plusDays(11).atTime(10, 0).atOffset(ZoneOffset.ofHours(7)),
+				100000L, 150000L);
+
+		ApiException exception = assertThrows(ApiException.class, () -> service.createShowtime(request));
+
+		assertEquals(400, exception.getStatus().value());
+		assertEquals("Suất chiếu phải nằm trong khoảng thời gian chiếu của phim", exception.getMessage());
+	}
 }
