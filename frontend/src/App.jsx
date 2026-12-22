@@ -233,10 +233,6 @@ function HomePage({
       />
       <main>
         <section className="movies-section" id="phim">
-          <div className="section-heading">
-            <div><p className="eyebrow">LỊCH CHIẾU</p><h2>Phim tại Lotte</h2></div>
-            <p>Chọn phim để xem suất chiếu và đặt ghế.</p>
-          </div>
           <div className="catalog-controls">
             <label className="field">Tìm phim<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nhập tên phim" /></label>
           </div>

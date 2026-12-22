@@ -84,14 +84,9 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .filter-location { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: #777970; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .filter-location svg { flex: 0 0 auto; width: 14px; height: 14px; fill: #773f2e; }
 .eyebrow { margin: 0 0 17px; color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: 1.7px; }
-.section-heading h2 { margin: 0; font-family: Arial, Helvetica, sans-serif; font-weight: 600; }
 .primary-link { display: inline-flex; align-items: center; gap: 19px; padding-bottom: 7px; border-bottom: 1px solid var(--accent); color: #773f2e; font-size: 12px; font-weight: 700; }
 .primary-link span { font-size: 18px; line-height: 12px; }
-.movies-section { padding: 72px max(6.5%, calc((100% - 1180px) / 2)) 82px; background: #fff; }
-.section-heading { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 28px; }
-.section-heading .eyebrow { margin-bottom: 10px; }
-.section-heading h2 { font-size: 36px; }
-.section-heading > p { margin: 0 0 5px; color: var(--muted); font-size: 12px; }
+.movies-section { padding: 32px max(6.5%, calc((100% - 1180px) / 2)) 82px; background: #fff; }
 .movie-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
 .movie-card { min-width: 0; border: 1px solid var(--line); background: #fff; }
 .movie-poster { display: block; width: 100%; aspect-ratio: 4 / 4.8; object-fit: cover; background: #ddd9d0; }
@@ -131,9 +126,6 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
   .site-header .header-select::after { right: 9px; }
   .filter-menu-inner { gap: 8px; padding: 8px 6%; }
   .filter-menu .header-select select { max-width: 44vw; padding: 0 26px 0 28px; font-size: 10px; }
-  .section-heading { display: block; }
-  .section-heading h2 { font-size: 31px; }
-  .section-heading > p { margin-top: 10px; }
   .movie-grid { gap: 12px; }
   .movie-copy h3 { font-size: 16px; }
   .movie-copy p { min-height: 26px; line-height: 1.4; }
