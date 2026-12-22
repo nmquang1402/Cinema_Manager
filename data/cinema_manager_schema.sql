@@ -334,6 +334,49 @@ CREATE TABLE IF NOT EXISTS movie_favorites (
         ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS chat_conversations (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    user_id BIGINT NOT NULL,
+    title VARCHAR(255) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_chat_conversations_user_updated (user_id, updated_at),
+    CONSTRAINT fk_chat_conversations_user FOREIGN KEY (user_id) REFERENCES users (id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    conversation_id BIGINT NOT NULL,
+    role ENUM('user', 'assistant', 'tool', 'system') NOT NULL,
+    content MEDIUMTEXT NOT NULL,
+    tool_calls JSON NULL,
+    tool_call_id VARCHAR(64) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_chat_messages_conversation_created (conversation_id, created_at),
+    CONSTRAINT fk_chat_messages_conversation FOREIGN KEY (conversation_id) REFERENCES chat_conversations (id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS chat_actions (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    conversation_id BIGINT NOT NULL,
+    message_id BIGINT NULL,
+    action_type VARCHAR(40) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    booking_id BIGINT NULL,
+    payload JSON NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_chat_actions_conversation_status (conversation_id, status),
+    CONSTRAINT fk_chat_actions_conversation FOREIGN KEY (conversation_id) REFERENCES chat_conversations (id)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_chat_actions_booking FOREIGN KEY (booking_id) REFERENCES bookings (id)
+        ON DELETE SET NULL
+) ENGINE=InnoDB;
+
 INSERT IGNORE INTO roles (role_code, role_name)
 VALUES
     ('CUSTOMER', 'Khách hàng'),

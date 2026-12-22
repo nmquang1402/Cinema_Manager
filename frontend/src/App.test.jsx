@@ -52,6 +52,8 @@ describe('customer payment route', () => {
     expect(apiRequest.mock.calls.some(([path]) => path.endsWith('/payments') && path.includes('/bookings/')))
       .toBe(false)
     expect(screen.getAllByRole('contentinfo')).toHaveLength(1)
+    expect(screen.queryByLabelText('Chọn rạp phim')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Chọn trạng thái phim')).not.toBeInTheDocument()
   })
 
   it('rejects payment routes for users without the customer role', async () => {
@@ -123,6 +125,7 @@ describe('shared footer', () => {
 
     expect(await screen.findByTestId('staff-workspace')).toBeInTheDocument()
     expect(screen.queryByLabelText('Chọn rạp phim')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Chọn trạng thái phim')).not.toBeInTheDocument()
   })
 
   it('keeps the footer visible while a role dashboard is loading', () => {
@@ -176,6 +179,8 @@ describe('customer movie favorites', () => {
     render(<App />)
 
     await screen.findByRole('heading', { name: 'Phim kiểm thử' })
+    expect(screen.getByLabelText('Chọn rạp phim')).toBeInTheDocument()
+    expect(screen.getByLabelText('Chọn trạng thái phim')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Chọn trạng thái phim'), { target: { value: 'COMING_SOON' } })
 
     await waitFor(() => {
@@ -259,6 +264,7 @@ describe('customer movie favorites', () => {
     expect(grid.querySelectorAll('button')).toHaveLength(30)
     expect(screen.getByRole('button', { name: 'Ghế A1, còn trống' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Ghế A2, đã có người chọn' })).toBeDisabled()
+    expect(screen.queryByLabelText('Chọn trạng thái phim')).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Chọn rạp phim'), { target: { value: '2' } })
     await waitFor(() => {

@@ -42,7 +42,8 @@ function Header({
   onCinemaChange,
   selectedMovieStatus = '',
   onMovieStatusChange,
-  showStatusSelector = true,
+  showCinemaSelector = false,
+  showStatusSelector = false,
 }) {
   const accountHref = user?.roles?.includes('CUSTOMER') ? '/customer' : homeForUser(user)
   return (
@@ -51,24 +52,27 @@ function Header({
         <span className="brand-mark" aria-hidden="true">L</span>
         <span>Lotte <small>CINEMA</small></span>
       </a>
+      {(showCinemaSelector || showStatusSelector) && (
       <nav aria-label="Điều hướng chính">
-        <label className="header-select">
-          <span className="header-select-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" focusable="false">
-              <path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Zm0-8.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z" />
-            </svg>
-          </span>
-          <select
-            aria-label="Chọn rạp phim"
-            value={selectedCinemaId}
-            onChange={(event) => onCinemaChange?.(event.target.value)}
-          >
-            <option value="">Tất cả rạp</option>
-            {cinemas.map((cinema) => (
-              <option key={cinema.id} value={String(cinema.id)}>{cinema.name}</option>
-            ))}
-          </select>
-        </label>
+        {showCinemaSelector && (
+          <label className="header-select">
+            <span className="header-select-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false">
+                <path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Zm0-8.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z" />
+              </svg>
+            </span>
+            <select
+              aria-label="Chọn rạp phim"
+              value={selectedCinemaId}
+              onChange={(event) => onCinemaChange?.(event.target.value)}
+            >
+              <option value="">Tất cả rạp</option>
+              {cinemas.map((cinema) => (
+                <option key={cinema.id} value={String(cinema.id)}>{cinema.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
         {showStatusSelector && (
           <label className="header-select">
             <span className="header-select-icon" aria-hidden="true">
@@ -88,6 +92,7 @@ function Header({
           </label>
         )}
       </nav>
+      )}
       <div className="header-account">
         {user ? (
           <>
@@ -211,6 +216,8 @@ function HomePage({
         onCinemaChange={onCinemaChange}
         selectedMovieStatus={selectedMovieStatus}
         onMovieStatusChange={onMovieStatusChange}
+        showCinemaSelector
+        showStatusSelector
       />
       <main>
         <section className="movies-section" id="phim">
@@ -302,8 +309,6 @@ function MovieDetailPage({
   cinemas,
   selectedCinemaId,
   onCinemaChange,
-  selectedMovieStatus,
-  onMovieStatusChange,
 }) {
   const [movie, setMovie] = useState(null)
   const [showtimes, setShowtimes] = useState([])
@@ -461,9 +466,7 @@ function MovieDetailPage({
         cinemas={cinemas}
         selectedCinemaId={selectedCinemaId}
         onCinemaChange={onCinemaChange}
-        selectedMovieStatus={selectedMovieStatus}
-        onMovieStatusChange={onMovieStatusChange}
-        showStatusSelector={false}
+        showCinemaSelector
       />
       <main className="movie-detail-page">
         <a className="back-home" href="/#phim">← Trở về danh sách phim</a>
@@ -620,11 +623,6 @@ function CustomerPaymentPage({
   paymentId,
   user,
   onLogout,
-  cinemas,
-  selectedCinemaId,
-  onCinemaChange,
-  selectedMovieStatus,
-  onMovieStatusChange,
 }) {
   const [booking, setBooking] = useState(null)
   const [error, setError] = useState('')
@@ -649,11 +647,6 @@ function CustomerPaymentPage({
       <Header
         user={user}
         onLogout={onLogout}
-        cinemas={cinemas}
-        selectedCinemaId={selectedCinemaId}
-        onCinemaChange={onCinemaChange}
-        selectedMovieStatus={selectedMovieStatus}
-        onMovieStatusChange={onMovieStatusChange}
       />
       <main className="payment-page">
         <a className="back-home" href="/customer">← Trở về tài khoản khách hàng</a>
@@ -959,11 +952,6 @@ export default function App() {
         paymentId={paymentId}
         user={user}
         onLogout={logout}
-        cinemas={cinemas}
-        selectedCinemaId={selectedCinemaId}
-        onCinemaChange={changeCinema}
-        selectedMovieStatus={selectedMovieStatus}
-        onMovieStatusChange={setSelectedMovieStatus}
       />
     )
   }
@@ -976,8 +964,6 @@ export default function App() {
         cinemas={cinemas}
         selectedCinemaId={selectedCinemaId}
         onCinemaChange={changeCinema}
-        selectedMovieStatus={selectedMovieStatus}
-        onMovieStatusChange={setSelectedMovieStatus}
       />
     )
   }

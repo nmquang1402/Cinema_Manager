@@ -117,6 +117,16 @@ Có thể demo SePay không cần chuyển tiền thật: bật **Test Mode** tr
 
 Callback không thể đến `localhost` từ sandbox bên ngoài. Giá trị mặc định trong Compose chỉ giúp ứng dụng khởi động; cần đặt URL public trước khi thử thanh toán. Môi trường provider, thông tin đăng nhập và callback cần được thiết lập trong dashboard sandbox theo hướng dẫn mới nhất của MoMo/ZaloPay. Việc thanh toán sandbox chưa xác minh được đến đầu-cuối nếu chưa có thông tin sandbox hợp lệ.
 
+## Trợ lý AI (chatbot)
+
+Widget chat trong không gian khách hàng gọi `POST /api/customer/chat`; backend gọi Ollama đặt ở máy khác qua các biến môi trường:
+
+- `OLLAMA_BASE_URL`: URL backend truy cập được tới Ollama, không có `/` cuối. Nên dùng Cloudflare named tunnel (ví dụ `https://ollama.<domain>`) để URL cố định; quick tunnel `trycloudflare.com` sẽ đổi URL mỗi lần chạy lại. Để trống thì chatbot báo chưa được cấu hình.
+- `OLLAMA_MODEL`: tên model, mặc định `qwen2.5:3b`.
+- `CHAT_MAX_HISTORY_MESSAGES`: số tin nhắn gần nhất gửi kèm vào model, mặc định `10`.
+
+Chatbot tư vấn phim/lịch chiếu/ghế từ dữ liệu thật và chỉ giữ ghế (10 phút) sau khi khách xác nhận rõ ràng; thanh toán vẫn thực hiện ở mục **Đơn đặt vé** như bình thường. Các bảng `chat_conversations`, `chat_messages`, `chat_actions` được tạo bởi `schema.sql` khi backend khởi động, hoặc chạy `data/cinema_manager_upgrade.sql` trên database đã có.
+
 ## Cấu hình database
 
 Backend lấy kết nối từ `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`; Hibernate cập nhật các bảng JPA và `schema.sql` tạo các bảng nghiệp vụ còn thiếu theo cách idempotent khi ứng dụng khởi động. Khi backend khởi động, migration bổ sung cột khoảng chiếu nếu thiếu và xóa cột trạng thái cũ `movies.status` cùng index liên quan. Các phim cũ chưa có khoảng chiếu sẽ được đánh dấu “Chưa xếp lịch chiếu” cho đến khi quản trị viên cập nhật ngày bắt đầu/kết thúc. Không cần reset volume hay xóa database để cập nhật. Cấu hình test dùng H2 riêng; chạy kiểm tra bằng `cd backend/cinema_management; .\mvnw.cmd test`.

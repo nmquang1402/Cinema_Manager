@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiRequest, errorMessage, formatDateTime, formatMoney } from './api.js'
+import ChatWidget from './ChatWidget.jsx'
 import PaymentProviderOptions from './PaymentProviderOptions.jsx'
 
 function ticketStatusLabel(status) {
@@ -207,6 +208,7 @@ export default function CustomerWorkspace({
           </div>
         </div>
       )}
+      <ChatWidget onBookingCreated={loadAccountData} />
     </div>
   )
 }
