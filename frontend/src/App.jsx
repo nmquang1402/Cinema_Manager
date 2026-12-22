@@ -34,9 +34,7 @@ function homeForUser(user) {
   return '/'
 }
 
-function Header({
-  user,
-  onLogout,
+function FilterMenu({
   cinemas = [],
   selectedCinemaId = '',
   onCinemaChange,
@@ -45,15 +43,11 @@ function Header({
   showCinemaSelector = false,
   showStatusSelector = false,
 }) {
-  const accountHref = user?.roles?.includes('CUSTOMER') ? '/customer' : homeForUser(user)
+  if (!showCinemaSelector && !showStatusSelector) return null
+  const selectedCinema = cinemas.find((cinema) => String(cinema.id) === String(selectedCinemaId))
   return (
-    <header className="site-header">
-      <a className="brand" href="/" aria-label="Lotte Cinema - Trang chủ">
-        <span className="brand-mark" aria-hidden="true">L</span>
-        <span>Lotte <small>CINEMA</small></span>
-      </a>
-      {(showCinemaSelector || showStatusSelector) && (
-      <nav aria-label="Điều hướng chính">
+    <div className="filter-menu">
+      <nav className="filter-menu-inner" aria-label="Bộ lọc phim">
         {showCinemaSelector && (
           <label className="header-select">
             <span className="header-select-icon" aria-hidden="true">
@@ -72,6 +66,14 @@ function Header({
               ))}
             </select>
           </label>
+        )}
+        {showCinemaSelector && selectedCinema?.address && (
+          <span className="filter-location" title={selectedCinema.address}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Zm0-8.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z" />
+            </svg>
+            {selectedCinema.address}
+          </span>
         )}
         {showStatusSelector && (
           <label className="header-select">
@@ -92,7 +94,18 @@ function Header({
           </label>
         )}
       </nav>
-      )}
+    </div>
+  )
+}
+
+function Header({ user, onLogout }) {
+  const accountHref = user?.roles?.includes('CUSTOMER') ? '/customer' : homeForUser(user)
+  return (
+    <header className="site-header">
+      <a className="brand" href="/" aria-label="Lotte Cinema - Trang chủ">
+        <span className="brand-mark" aria-hidden="true">L</span>
+        <span>Lotte <small>CINEMA</small></span>
+      </a>
       <div className="header-account">
         {user ? (
           <>
@@ -208,9 +221,8 @@ function HomePage({
 
   return (
     <>
-      <Header
-        user={user}
-        onLogout={onLogout}
+      <Header user={user} onLogout={onLogout} />
+      <FilterMenu
         cinemas={cinemas}
         selectedCinemaId={selectedCinemaId}
         onCinemaChange={onCinemaChange}
@@ -460,9 +472,8 @@ function MovieDetailPage({
 
   return (
     <>
-      <Header
-        user={user}
-        onLogout={onLogout}
+      <Header user={user} onLogout={onLogout} />
+      <FilterMenu
         cinemas={cinemas}
         selectedCinemaId={selectedCinemaId}
         onCinemaChange={onCinemaChange}
@@ -644,10 +655,7 @@ function CustomerPaymentPage({
 
   return (
     <>
-      <Header
-        user={user}
-        onLogout={onLogout}
-      />
+      <Header user={user} onLogout={onLogout} />
       <main className="payment-page">
         <a className="back-home" href="/customer">← Trở về tài khoản khách hàng</a>
         {error && <p className="form-message error-message" role="alert">{error}</p>}

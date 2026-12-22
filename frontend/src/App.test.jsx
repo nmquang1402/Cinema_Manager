@@ -150,6 +150,7 @@ describe('customer movie favorites', () => {
 
   beforeEach(() => {
     apiRequest.mockReset()
+    window.localStorage.clear()
     apiRequest.mockImplementation(async (path) => {
       if (path === '/api/customer/cinemas') return []
       if (path === '/api/auth/me') return { id: 7, roles: ['CUSTOMER'], fullName: 'Test Customer' }
@@ -163,13 +164,14 @@ describe('customer movie favorites', () => {
 
   afterEach(() => {
     cleanup()
+    window.localStorage.clear()
     window.history.replaceState({}, '', '/')
   })
 
   it('filters movies from the header status selector', async () => {
     window.history.replaceState({}, '', '/')
     apiRequest.mockImplementation(async (path) => {
-      if (path === '/api/customer/cinemas') return [{ id: 1, name: 'Rạp 1' }]
+      if (path === '/api/customer/cinemas') return [{ id: 1, name: 'Rạp 1', address: '123 Đường Lotte' }]
       if (path === '/api/auth/me') return { id: 7, roles: ['CUSTOMER'], fullName: 'Test Customer' }
       if (path === '/api/customer/movies') return [movie]
       if (path === '/api/customer/movies?status=COMING_SOON') return []
@@ -181,6 +183,8 @@ describe('customer movie favorites', () => {
     await screen.findByRole('heading', { name: 'Phim kiểm thử' })
     expect(screen.getByLabelText('Chọn rạp phim')).toBeInTheDocument()
     expect(screen.getByLabelText('Chọn trạng thái phim')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Chọn rạp phim'), { target: { value: '1' } })
+    expect(await screen.findByText('123 Đường Lotte')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Chọn trạng thái phim'), { target: { value: 'COMING_SOON' } })
 
     await waitFor(() => {
