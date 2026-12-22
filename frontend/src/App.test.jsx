@@ -36,7 +36,7 @@ describe('customer payment route', () => {
         return {
           id: 93,
           booking_id: 17,
-          provider: 'MOMO',
+          provider: 'ZALOPAY',
           status: 'PENDING',
           qr_payload: '000201010212-PAYMENT-QR',
         }

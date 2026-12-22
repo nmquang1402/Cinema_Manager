@@ -1,7 +1,7 @@
 :root {
   font-family: Arial, Helvetica, sans-serif;
   color: #252722;
-  background: #f6f5f1;
+  background: #fff;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -184,8 +184,8 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .auth-card > .back-home { display: block; text-align: center; }
 .connection-message { margin: 0; padding: 10px 6%; background: #fff3e8; color: #774a26; text-align: center; font-size: 12px; }
 
-.dashboard-shell { min-height: 100vh; background: #f6f5f1; overflow-x: hidden; }
-.dashboard-header { min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px max(6.5%, calc((100% - 1180px) / 2)); border-bottom: 1px solid var(--line); background: #fff; }
+.dashboard-shell { min-height: 100vh; background: #fff; overflow-x: hidden; }
+.dashboard-header { min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px max(6.5%, calc((100% - 1180px) / 2)); border-bottom: 1px solid var(--line); background: #f6f5f1; }
 .dashboard-user { display: flex; align-items: center; gap: 24px; }.dashboard-user > div { display: grid; gap: 4px; text-align: right; }
 .dashboard-user strong { font-size: 12px; }
 .dashboard-user span { color: var(--muted); font-size: 10px; }

@@ -12,8 +12,8 @@ function isImageSource(value) {
 function isPaymentUrl(value) {
   try {
     const url = new URL(value)
-    return ['http:', 'https:', 'momo:', 'zalopay:'].includes(url.protocol)
-      && (['momo:', 'zalopay:'].includes(url.protocol) || Boolean(url.hostname))
+    return ['http:', 'https:', 'zalopay:'].includes(url.protocol)
+      && (url.protocol === 'zalopay:' || Boolean(url.hostname))
   } catch {
     return false
   }

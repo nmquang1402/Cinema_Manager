@@ -90,7 +90,7 @@ function mockApi({ pollStatus, seats = [seat], currentShift = null, tickets = []
     if (path === '/api/staff/sales/17/payments' && options.method === 'POST') {
       return {
         id: 93,
-        provider: 'MOMO',
+        provider: 'ZALOPAY',
         status: 'PENDING',
         qr_payload: 'QR-PAYLOAD',
         checkout_url: 'https://pay.example/93',
@@ -99,7 +99,7 @@ function mockApi({ pollStatus, seats = [seat], currentShift = null, tickets = []
     if (path === '/api/staff/sales/17/payments/93') {
       return {
         id: 93,
-        provider: 'MOMO',
+        provider: 'ZALOPAY',
         status: pollStatus,
         qr_payload: 'QR-PAYLOAD',
         checkout_url: 'https://pay.example/93',
@@ -126,7 +126,6 @@ async function startQrPayment() {
   fireEvent.click(screen.getByRole('button', { name: 'A1, AVAILABLE' }))
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận thanh toán' }))
   await screen.findByText('Đơn LM-17')
-  expect(screen.queryByRole('button', { name: 'Thanh toán MoMo' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Thanh toán ZaloPay' }))
 }
 

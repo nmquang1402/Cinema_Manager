@@ -27,7 +27,7 @@ describe('PaymentCheckout', () => {
     apiRequest.mockResolvedValue({
       id: 93,
       booking_id: 17,
-      provider: 'MOMO',
+      provider: 'ZALOPAY',
       status: 'PENDING',
       qr_payload: '000201010212-PAYMENT-QR',
       checkout_url: 'https://pay.example/order/93',
@@ -35,9 +35,9 @@ describe('PaymentCheckout', () => {
 
     render(<PaymentCheckout booking={booking} paymentId={93} />)
 
-    expect(await screen.findByRole('img', { name: 'Mã QR thanh toán MoMo' }))
+    expect(await screen.findByRole('img', { name: 'Mã QR thanh toán ZaloPay' }))
       .toHaveAttribute('src', 'data:image/png;base64,generated')
-    expect(screen.getByRole('link', { name: 'Mở ứng dụng MoMo' }))
+    expect(screen.getByRole('link', { name: 'Mở ứng dụng ZaloPay' }))
       .toHaveAttribute('href', 'https://pay.example/order/93')
     expect(apiRequest).toHaveBeenCalledWith('/api/customer/payments/93')
     expect(apiRequest).not.toHaveBeenCalledWith(
@@ -49,7 +49,7 @@ describe('PaymentCheckout', () => {
   it('retries a failed payment with the chosen provider and replaces the payment route ID', async () => {
     apiRequest.mockImplementation(async (path) => {
       if (path === '/api/customer/payments/93') {
-        return { id: 93, booking_id: 17, provider: 'MOMO', status: 'FAILED' }
+        return { id: 93, booking_id: 17, provider: 'ZALOPAY', status: 'FAILED' }
       }
       if (path === '/api/customer/bookings/17/payments') return { id: 94 }
       throw new Error(`Unexpected API request: ${path}`)
@@ -98,7 +98,7 @@ describe('PaymentCheckout', () => {
     apiRequest.mockResolvedValue({
       id: 96,
       booking_id: 17,
-      provider: 'MOMO',
+      provider: 'ZALOPAY',
       status: 'SUCCESS',
       qr_payload: '000201010212-PAYMENT-QR',
     })
@@ -123,7 +123,7 @@ describe('PaymentCheckout', () => {
     apiRequest.mockResolvedValue({
       id: 93,
       booking_id: 18,
-      provider: 'MOMO',
+      provider: 'ZALOPAY',
       status: 'PENDING',
       qr_payload: '000201010212-PAYMENT-QR',
     })

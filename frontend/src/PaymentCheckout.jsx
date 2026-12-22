@@ -104,13 +104,11 @@ export default function PaymentCheckout({
     }
   }, [presentation.qrImageUrl, presentation.qrPayload])
 
-  const providerName = payment?.provider === 'MOMO'
-    ? 'MoMo'
-    : payment?.provider === 'ZALOPAY'
-      ? 'ZaloPay'
-      : payment?.provider === 'SEPAY'
-        ? 'SePay'
-        : payment?.provider || 'nhà cung cấp'
+  const providerName = payment?.provider === 'ZALOPAY'
+    ? 'ZaloPay'
+    : payment?.provider === 'SEPAY'
+      ? 'SePay'
+      : payment?.provider || 'nhà cung cấp'
   const hasQr = Boolean(presentation.qrImageUrl || presentation.qrPayload)
   const hasCheckout = Boolean(presentation.checkoutUrl)
 

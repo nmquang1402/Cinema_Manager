@@ -358,7 +358,7 @@ export default function StaffWorkspace() {
               )}
               {payment && (
                 <div className="counter-payment-status" aria-live="polite">
-                  <strong>{payment.provider === 'MOMO' ? 'MoMo' : payment.provider === 'SEPAY' ? 'SePay' : 'ZaloPay'} · {payment.status}</strong>
+                  <strong>{payment.provider === 'SEPAY' ? 'SePay' : 'ZaloPay'} · {payment.status}</strong>
                   {payment.status === 'PENDING' && (
                     <>
                       <p className="helper-text">Đang chờ nhà cung cấp xác nhận. Chưa phát hành vé.</p>
