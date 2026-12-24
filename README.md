@@ -32,7 +32,9 @@ API dùng session cookie `JSESSIONID` và CSRF. Gọi `GET /api/auth/csrf` trư�
 
 ### Xác thực
 
-- `POST /api/auth/register`: tạo tài khoản CUSTOMER; role không nhận từ client.
+- `POST /api/auth/register`: gửi yêu cầu đăng ký CUSTOMER, sinh OTP 6 chữ số hiệu lực 10 phút và gửi tới email; tài khoản chưa được tạo cho tới khi xác thực email. Dữ liệu chờ lưu trong `pending_registrations` (mật khẩu và OTP đều băm BCrypt), trả HTTP 202.
+- `POST /api/auth/register/verify` với `{ "email": "...", "otp": "123456" }`: xác thực email, tạo tài khoản CUSTOMER và gán role, sau đó mới có thể đăng nhập.
+- `POST /api/auth/register/resend` với `{ "email": "..." }`: gửi lại OTP đăng ký (tối đa một lần mỗi phút).
 - `POST /api/auth/login`: đăng nhập bằng email hoặc số điện thoại trong trường `email` cùng `password`.
 - `GET /api/auth/me`, `POST /api/auth/logout`, `GET /api/auth/csrf`.
 - `POST /api/auth/password-reset/request` với `{ "email": "..." }`; OTP có hiệu lực 3 phút.

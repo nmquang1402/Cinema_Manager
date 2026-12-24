@@ -62,22 +62,23 @@ public class PasswordResetService {
 		if (!userRepository.existsByEmail(email)) {
 			return;
 		}
+		LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
 		if (jdbcTemplate.queryForObject("""
 				SELECT COUNT(*) FROM password_reset_otps
-				WHERE email = ? AND updated_at > UTC_TIMESTAMP() - INTERVAL 1 MINUTE
-				""", Integer.class, email) > 0) {
+				WHERE email = ? AND updated_at > ?
+				""", Integer.class, email, now.minusMinutes(1)) > 0) {
 			return;
 		}
 
 		String otp = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
-		LocalDateTime expiresAt = LocalDateTime.now(ZoneOffset.UTC).plusMinutes(3);
+		LocalDateTime expiresAt = now.plusMinutes(3);
 		String otpHash = passwordEncoder.encode(otp);
 		jdbcTemplate.update("""
-				INSERT INTO password_reset_otps (email, otp_hash, expires_at, attempts)
-				VALUES (?, ?, ?, 0)
-				ON DUPLICATE KEY UPDATE otp_hash = ?, expires_at = ?, attempts = 0
+				INSERT INTO password_reset_otps (email, otp_hash, expires_at, attempts, updated_at)
+				VALUES (?, ?, ?, 0, ?)
+				ON DUPLICATE KEY UPDATE otp_hash = ?, expires_at = ?, attempts = 0, updated_at = ?
 				""",
-				email, otpHash, expiresAt, otpHash, expiresAt);
+				email, otpHash, expiresAt, now, otpHash, expiresAt, now);
 		deliver(email, otp);
 	}
 

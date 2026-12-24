@@ -18,6 +18,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -39,6 +40,9 @@ class MovieFavoritesIntegrationTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private PasswordEncoder passwordEncoder;
 
 	@BeforeEach
 	void createMovieTables() {
@@ -147,12 +151,16 @@ class MovieFavoritesIntegrationTest {
 
 	private CustomerSession registerAndLogin() throws Exception {
 		String email = "favorite-" + UUID.randomUUID() + "@example.com";
-		String registration = """
-				{"fullName":"Favorite Guest","email":"%s","password":"safe-password-123"}
-				""".formatted(email);
-		mockMvc.perform(post("/api/auth/register").with(csrf())
-				.contentType("application/json").content(registration))
-				.andExpect(status().isCreated());
+		jdbcTemplate.update("""
+				INSERT INTO users (email, full_name, password, status, created_at)
+				VALUES (?, ?, ?, 'ACTIVE', CURRENT_TIMESTAMP)
+				""", email, "Favorite Guest", passwordEncoder.encode("safe-password-123"));
+		Long userId = jdbcTemplate.queryForObject(
+				"SELECT id FROM users WHERE email = ?", Long.class, email);
+		Long customerRoleId = jdbcTemplate.queryForObject(
+				"SELECT id FROM roles WHERE role_code = 'CUSTOMER'", Long.class);
+		jdbcTemplate.update(
+				"INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", userId, customerRoleId);
 
 		MockHttpSession session = (MockHttpSession) mockMvc.perform(post("/api/auth/login").with(csrf())
 				.contentType("application/json")

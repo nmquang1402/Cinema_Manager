@@ -5,6 +5,7 @@ import java.util.Set;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public final class AuthDtos {
@@ -41,5 +42,28 @@ public final class AuthDtos {
 			String phone,
 			Set<String> roles,
 			Instant createdAt) {
+	}
+
+	public record RegistrationPendingResponse(
+			String email,
+			String message) {
+	}
+
+	public record VerifyRegistrationRequest(
+			@NotBlank(message = "Vui lòng nhập email")
+			@Email(message = "Email không hợp lệ")
+			@Size(max = 190, message = "Email quá dài")
+			String email,
+			@NotBlank(message = "Vui lòng nhập mã OTP")
+			@Size(min = 6, max = 6, message = "Mã OTP phải gồm 6 chữ số")
+			@Pattern(regexp = "\\d{6}", message = "Mã OTP phải gồm 6 chữ số")
+			String otp) {
+	}
+
+	public record ResendRegistrationRequest(
+			@NotBlank(message = "Vui lòng nhập email")
+			@Email(message = "Email không hợp lệ")
+			@Size(max = 190, message = "Email quá dài")
+			String email) {
 	}
 }

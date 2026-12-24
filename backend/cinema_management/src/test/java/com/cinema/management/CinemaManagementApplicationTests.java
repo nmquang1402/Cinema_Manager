@@ -15,7 +15,12 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import org.slf4j.LoggerFactory;
+
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -27,11 +32,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.cinema.management.admin.AdminManagementService;
-import com.cinema.management.auth.AuthDtos.RegisterRequest;
-import com.cinema.management.auth.AuthService;
+import com.cinema.management.auth.RegistrationService;
 import com.cinema.management.auth.SessionExpiryFilter;
 import com.cinema.management.cinema.CinemaManagementService;
 import com.cinema.management.catalog.MovieCatalogService;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -49,13 +57,71 @@ class CinemaManagementApplicationTests {
 	private CinemaManagementService cinemaManagementService;
 
 	@Autowired
-	private AuthService authService;
-
-	@Autowired
 	private AdminManagementService adminManagementService;
 
 	@Autowired
 	private MovieCatalogService movieCatalogService;
+
+	@BeforeEach
+	void ensurePendingRegistrationsTable() {
+		jdbcTemplate.execute("""
+				CREATE TABLE IF NOT EXISTS pending_registrations (
+					email VARCHAR(190) PRIMARY KEY,
+					full_name VARCHAR(100) NOT NULL,
+					phone VARCHAR(20),
+					password_hash VARCHAR(255) NOT NULL,
+					otp_hash VARCHAR(100) NOT NULL,
+					expires_at TIMESTAMP NOT NULL,
+					attempts TINYINT NOT NULL DEFAULT 0,
+					updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+				)
+				""");
+	}
+
+	@FunctionalInterface
+	private interface CheckedRunnable {
+		void run() throws Exception;
+	}
+
+	private String captureRegistrationOtp(CheckedRunnable action) throws Exception {
+		Logger logger = (Logger) LoggerFactory.getLogger(RegistrationService.class);
+		ListAppender<ILoggingEvent> appender = new ListAppender<>();
+		appender.start();
+		logger.addAppender(appender);
+		try {
+			action.run();
+		} finally {
+			logger.detachAppender(appender);
+		}
+		String otp = null;
+		for (ILoggingEvent event : appender.list) {
+			Matcher matcher = Pattern.compile("Development registration OTP: (\\d{6})")
+					.matcher(event.getFormattedMessage());
+			if (matcher.find()) {
+				otp = matcher.group(1);
+			}
+		}
+		if (otp == null) {
+			throw new AssertionError("Không tìm thấy OTP đăng ký trong log");
+		}
+		return otp;
+	}
+
+	private long registerVerifiedUser(String fullName, String email, String password) throws Exception {
+		String registration = """
+				{"fullName":"%s","email":"%s","password":"%s"}
+				""".formatted(fullName, email, password);
+		String otp = captureRegistrationOtp(() -> mockMvc.perform(post("/api/auth/register").with(csrf())
+				.contentType("application/json").content(registration))
+				.andExpect(status().isAccepted()));
+		mockMvc.perform(post("/api/auth/register/verify").with(csrf())
+				.contentType("application/json")
+				.content("""
+						{"email":"%s","otp":"%s"}
+						""".formatted(email, otp)))
+				.andExpect(status().isOk());
+		return jdbcTemplate.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, email);
+	}
 
 	@Test
 	void contextLoads() {
@@ -115,15 +181,15 @@ class CinemaManagementApplicationTests {
 	}
 
 	@Test
-	void registerRejectsDuplicateEmailAndLoginCreatesSession() throws Exception {
+	void registerRequiresEmailOtpBeforeLoginAndRejectsDuplicates() throws Exception {
 		String registration = """
 				{"fullName":"Cinema Guest","email":"Guest@Example.com","phone":"0900000001","password":"safe-password-123"}
 				""";
-		mockMvc.perform(post("/api/auth/register").with(csrf())
+		String otp = captureRegistrationOtp(() -> mockMvc.perform(post("/api/auth/register").with(csrf())
 				.contentType("application/json").content(registration))
-				.andExpect(status().isCreated())
+				.andExpect(status().isAccepted())
 				.andExpect(jsonPath("$.email").value("guest@example.com"))
-				.andExpect(jsonPath("$.roles[0]").value("CUSTOMER"));
+				.andExpect(jsonPath("$.message").exists()));
 
 		mockMvc.perform(post("/api/auth/register").with(csrf())
 				.contentType("application/json").content(registration))
@@ -139,6 +205,26 @@ class CinemaManagementApplicationTests {
 		String login = """
 				{"email":"0900000001","password":"safe-password-123"}
 				""";
+		mockMvc.perform(post("/api/auth/login").with(csrf())
+				.contentType("application/json").content(login))
+				.andExpect(status().isUnauthorized());
+
+		String wrongOtp = otp.equals("000000") ? "111111" : "000000";
+		mockMvc.perform(post("/api/auth/register/verify").with(csrf())
+				.contentType("application/json")
+				.content("""
+						{"email":"guest@example.com","otp":"%s"}
+						""".formatted(wrongOtp)))
+				.andExpect(status().isBadRequest());
+
+		mockMvc.perform(post("/api/auth/register/verify").with(csrf())
+				.contentType("application/json")
+				.content("""
+						{"email":"guest@example.com","otp":"%s"}
+						""".formatted(otp)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.message").exists());
+
 		MockHttpSession session = (MockHttpSession) mockMvc.perform(post("/api/auth/login").with(csrf())
 				.contentType("application/json").content(login))
 				.andExpect(status().isOk())
@@ -242,12 +328,7 @@ class CinemaManagementApplicationTests {
 
 	@Test
 	void lockingAnAccountInvalidatesItsExistingSession() throws Exception {
-		mockMvc.perform(post("/api/auth/register").with(csrf())
-				.contentType("application/json")
-				.content("""
-						{"fullName":"Locked Guest","email":"locked@example.com","password":"safe-password-123"}
-						"""))
-				.andExpect(status().isCreated());
+		registerVerifiedUser("Locked Guest", "locked@example.com", "safe-password-123");
 
 		MockHttpSession session = (MockHttpSession) mockMvc.perform(post("/api/auth/login").with(csrf())
 				.contentType("application/json")
@@ -263,7 +344,7 @@ class CinemaManagementApplicationTests {
 	}
 
 	@Test
-	void roleFilteredAccountsRetainEveryAssignedRole() {
+	void roleFilteredAccountsRetainEveryAssignedRole() throws Exception {
 		jdbcTemplate.execute("""
 				CREATE TABLE IF NOT EXISTS cinemas (
 					id BIGINT PRIMARY KEY, name VARCHAR(150)
@@ -274,12 +355,11 @@ class CinemaManagementApplicationTests {
 					user_id BIGINT PRIMARY KEY, staff_code VARCHAR(32), cinema_id BIGINT
 				)
 				""");
-		var user = authService.register(new RegisterRequest(
-				"Multi-role Guest", "multi-role@example.com", null, "safe-password-123"));
+		long userId = registerVerifiedUser("Multi-role Guest", "multi-role@example.com", "safe-password-123");
 		long staffRoleId = jdbcTemplate.queryForObject(
 				"SELECT id FROM roles WHERE role_code = 'STAFF'", Long.class);
 		jdbcTemplate.update(
-				"INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", user.id(), staffRoleId);
+				"INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", userId, staffRoleId);
 
 		for (String role : List.of("CUSTOMER", "STAFF")) {
 			Map<String, Object> account = adminManagementService.users(null, role, null).stream()

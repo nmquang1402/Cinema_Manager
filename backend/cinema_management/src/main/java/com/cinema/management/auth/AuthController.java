@@ -23,7 +23,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.cinema.management.auth.AuthDtos.LoginRequest;
 import com.cinema.management.auth.AuthDtos.RegisterRequest;
+import com.cinema.management.auth.AuthDtos.RegistrationPendingResponse;
+import com.cinema.management.auth.AuthDtos.ResendRegistrationRequest;
 import com.cinema.management.auth.AuthDtos.UserResponse;
+import com.cinema.management.auth.AuthDtos.VerifyRegistrationRequest;
 import com.cinema.management.user.AppUser;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,6 +38,7 @@ import jakarta.validation.Valid;
 public class AuthController {
 
 	private final AuthService authService;
+	private final RegistrationService registrationService;
 	private final AuthenticationManager authenticationManager;
 	private final SecurityContextRepository securityContextRepository;
 	private final SessionExpiryService sessionExpiryService;
@@ -43,11 +47,13 @@ public class AuthController {
 
 	public AuthController(
 			AuthService authService,
+			RegistrationService registrationService,
 			AuthenticationManager authenticationManager,
 			SecurityContextRepository securityContextRepository,
 			SessionExpiryService sessionExpiryService,
 			Clock clock) {
 		this.authService = authService;
+		this.registrationService = registrationService;
 		this.authenticationManager = authenticationManager;
 		this.securityContextRepository = securityContextRepository;
 		this.sessionExpiryService = sessionExpiryService;
@@ -60,8 +66,25 @@ public class AuthController {
 	}
 
 	@PostMapping("/register")
-	public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
-		return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
+	public ResponseEntity<RegistrationPendingResponse> register(@Valid @RequestBody RegisterRequest request) {
+		return ResponseEntity.accepted().body(registrationService.register(request));
+	}
+
+	@PostMapping("/register/verify")
+	public ResponseEntity<Map<String, String>> verifyRegistration(
+			@Valid @RequestBody VerifyRegistrationRequest request) {
+		AppUser user = registrationService.verify(request.email(), request.otp());
+		return ResponseEntity.ok(Map.of(
+				"message", "Xác thực email thành công. Bạn có thể đăng nhập.",
+				"email", user.getEmail()));
+	}
+
+	@PostMapping("/register/resend")
+	public ResponseEntity<Map<String, String>> resendRegistrationOtp(
+			@Valid @RequestBody ResendRegistrationRequest request) {
+		registrationService.resend(request.email());
+		return ResponseEntity.accepted().body(Map.of(
+				"message", "Nếu thông tin đăng ký còn hiệu lực, mã OTP mới sẽ được gửi trong giây lát"));
 	}
 
 	@PostMapping("/login")

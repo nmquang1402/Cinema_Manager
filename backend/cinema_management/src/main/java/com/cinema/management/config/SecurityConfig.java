@@ -75,8 +75,8 @@ public class SecurityConfig {
 				.securityContext(context -> context.securityContextRepository(securityContextRepository))
 				.authorizeHttpRequests(authorize -> authorize
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-						.requestMatchers("/api/auth/csrf", "/api/auth/register", "/api/auth/login",
-								"/api/auth/password-reset/**", "/api/payments/momo/ipn",
+						.requestMatchers("/api/auth/csrf", "/api/auth/register", "/api/auth/register/**",
+								"/api/auth/login", "/api/auth/password-reset/**", "/api/payments/momo/ipn",
 								"/api/payments/zalopay/callback", "/api/payments/sepay/webhook",
 								"/actuator/health", "/uploads/**")
 						.permitAll()

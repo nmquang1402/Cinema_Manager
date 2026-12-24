@@ -1,6 +1,19 @@
 USE cinema_manager;
 SET NAMES utf8mb4;
 
+CREATE TABLE IF NOT EXISTS pending_registrations (
+    email VARCHAR(190) NOT NULL,
+    full_name VARCHAR(100) NOT NULL,
+    phone VARCHAR(20) NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    otp_hash VARCHAR(100) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    attempts TINYINT NOT NULL DEFAULT 0,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (email),
+    KEY idx_pending_registrations_phone (phone)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS movie_favorites (
     user_id BIGINT NOT NULL,
     movie_id BIGINT NOT NULL,
