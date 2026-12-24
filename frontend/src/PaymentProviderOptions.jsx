@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { apiRequest, errorMessage } from './api.js'
 
 const providers = [
+  ['MOMO', 'MoMo'],
   ['ZALOPAY', 'ZaloPay'],
   ['SEPAY', 'Chuyển khoản QR (SePay)'],
 ]
@@ -16,6 +17,10 @@ export default function PaymentProviderOptions({
   const [error, setError] = useState('')
 
   async function startPayment(provider) {
+    if (provider === 'MOMO') {
+      setError('Chức năng MoMo đang bảo trì. Vui lòng chọn phương thức thanh toán khác.')
+      return
+    }
     setBusyProvider(provider)
     setError('')
     try {

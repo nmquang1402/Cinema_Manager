@@ -54,7 +54,11 @@ describe('CustomerWorkspace payment selection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thanh toán' }))
 
     expect(screen.queryByRole('img', { name: /mã qr/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'MoMo' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'MoMo' }))
+    expect(await screen.findByRole('alert'))
+      .toHaveTextContent('Chức năng MoMo đang bảo trì. Vui lòng chọn phương thức thanh toán khác.')
+    expect(apiRequest).not.toHaveBeenCalledWith('/api/customer/bookings/17/payments', expect.anything())
+    expect(navigate).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'ZaloPay' }))
 
     await waitFor(() => {
