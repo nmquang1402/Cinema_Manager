@@ -6,3 +6,6 @@ backend/cinema_management/target/
 .DS_Store
 .cursor/
 .specify/
+.claude/
+docs/use-cases/
+docs/
