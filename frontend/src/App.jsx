@@ -105,9 +105,9 @@ function Header({ user, onLogout }) {
   const accountHref = user?.roles?.includes('CUSTOMER') ? '/customer' : homeForUser(user)
   return (
     <header className="site-header">
-      <a className="brand" href="/" aria-label="Lotte Cinema - Trang chủ">
-        <span className="brand-mark" aria-hidden="true">L</span>
-        <span>Lotte <small>CINEMA</small></span>
+      <a className="brand" href="/" aria-label="NMQ Cinema - Trang chủ">
+        <span className="brand-mark" aria-hidden="true">Q</span>
+        <span>NMQ <small>CINEMA</small></span>
       </a>
       <div className="header-account">
         {user ? (
@@ -132,18 +132,18 @@ function SiteFooter() {
       <div className="footer-main">
         <div className="footer-brand-col">
           <a className="brand footer-brand" href="/">
-            <span className="brand-mark" aria-hidden="true">L</span>
-            <span>Lotte <small>CINEMA</small></span>
+            <span className="brand-mark" aria-hidden="true">Q</span>
+            <span>NMQ <small>CINEMA</small></span>
           </a>
-          <p className="footer-tagline">Trải nghiệm điện ảnh đỉnh cao tại hệ thống rạp Lotte Cinema.</p>
+          <p className="footer-tagline">Chọn phim, chọn ghế, chọn một tối để nhớ. NMQ Cinema giữ chỗ cho bạn.</p>
           <div className="contact-details">
             <span>175 Tây Sơn, Kim Liên, TP. Hà Nội</span>
           </div>
         </div>
         <div className="footer-column">
-          <h3>Về Lotte Cinema</h3>
+          <h3>Về NMQ Cinema</h3>
           <a href="/gioi-thieu">Giới thiệu</a>
-          <a href="mailto:hello@lottecinema.vn">Liên hệ</a>
+          <a href="mailto:hello@nmqcinema.vn">Liên hệ</a>
         </div>
         <div className="footer-column">
           <h3>Điều khoản &amp; Hỗ trợ</h3>
@@ -175,7 +175,7 @@ function SiteFooter() {
         </div>
       </div>
       <div className="footer-bottom">
-        <span className="copyright">© 2026 Lotte Cinema</span>
+        <span className="copyright">© 2026 NMQ Cinema</span>
         <span className="footer-note">Tất cả các quyền được bảo lưu.</span>
       </div>
     </footer>
@@ -274,9 +274,29 @@ function HomePage({
         showStatusSelector
       />
       <main>
+        <section className="home-hero">
+          <div className="home-hero-copy">
+            <p className="hero-kicker">NMQ Cinema</p>
+            <h1>Màn bạc không chờ ai.</h1>
+            <p className="hero-lede">Chọn phim, chọn ghế, chọn tối nay. Giữ chỗ 10 phút, thanh toán xong là bước vào rạp.</p>
+            <label className="hero-search">
+              <span className="hero-search-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false"><path d="M10.5 4a6.5 6.5 0 1 0 3.9 11.7l4.2 4.2 1.4-1.4-4.2-4.2A6.5 6.5 0 0 0 10.5 4Zm0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z" /></svg>
+              </span>
+              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm phim theo tên…" aria-label="Tìm phim" />
+            </label>
+          </div>
+          <div className="home-hero-art" aria-hidden="true">
+            <span className="hero-mark">Q</span>
+          </div>
+        </section>
         <section className="movies-section" id="phim">
-          <div className="catalog-controls">
-            <label className="field">Tìm phim<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nhập tên phim" /></label>
+          <div className="section-head">
+            <div>
+              <p className="section-kicker">Phim tại NMQ</p>
+              <h2>Đang chiếu &amp; sắp chiếu</h2>
+            </div>
+            <p className="section-note">Giữ ghế 10 phút · Thanh toán an toàn</p>
           </div>
           {error && <p className="form-message error-message" role="alert">{error}</p>}
           {loading && <p className="empty-state">Đang tải phim…</p>}
@@ -286,19 +306,22 @@ function HomePage({
               <article className="movie-card" key={movie.id}>
                 {movie.poster_url
                   ? <img className="movie-poster" src={movie.poster_url} alt={`Áp phích phim ${movie.title}`} loading="lazy" />
-                  : <div className="movie-poster poster-placeholder" aria-hidden="true">Lotte</div>}
+                  : <div className="movie-poster poster-placeholder" aria-hidden="true">NMQ</div>}
                 <div className="movie-copy">
                   <span className={`movie-status${movie.status === 'COMING_SOON' ? ' upcoming' : ''}`}>
                     {movieStatusLabel(movie.status)}
                   </span>
                   <h3>{movie.title}</h3>
-                  <p>{movie.genres || 'Chưa phân loại'} · {movie.duration_minutes} phút</p>
+                  <p className="movie-meta">
+                    <span>{movie.genres || 'Chưa phân loại'}</span>
+                    <span>{movie.duration_minutes} phút</span>
+                  </p>
                   <div className="movie-actions">
-                    <a className="secondary-button button-link" href={`/movies/${movie.id}`}>Xem chi tiết</a>
                     <a className="submit-button compact button-link" href={`/movies/${movie.id}#lich-chieu`}>Mua vé</a>
+                    <a className="secondary-button button-link" href={`/movies/${movie.id}`}>Xem chi tiết</a>
                     {isCustomer && (
                       <button
-                        className="secondary-button"
+                        className="text-button favorite-button"
                         type="button"
                         disabled={savingFavoriteId === String(movie.id)}
                         aria-pressed={favoriteIds.has(String(movie.id))}
@@ -527,14 +550,16 @@ function MovieDetailPage({
               <div className="movie-details">
                 {movie.poster_url
                   ? <img src={movie.poster_url} alt={`Áp phích phim ${movie.title}`} />
-                  : <div className="movie-detail-placeholder">Lotte</div>}
+                  : <div className="movie-detail-placeholder">NMQ</div>}
                 <div className="movie-detail-copy">
-                  <p className="eyebrow">CHI TIẾT PHIM</p>
                   <span className={`movie-status${movie.status === 'COMING_SOON' ? ' upcoming' : ''}`}>
                     {movieStatusLabel(movie.status)}
                   </span>
                   <h1>{movie.title}</h1>
-                  <p>{movie.genres || 'Chưa phân loại'} · {movie.duration_minutes} phút</p>
+                  <p className="movie-meta">
+                    <span>{movie.genres || 'Chưa phân loại'}</span>
+                    <span>{movie.duration_minutes} phút</span>
+                  </p>
                   {movie.release_date && <p>Ngày phát hành: {String(movie.release_date).slice(0, 10)}</p>}
                   {movie.directors && <p>Đạo diễn: {movie.directors}</p>}
                   {movie.actors && <p>Diễn viên: {movie.actors}</p>}
@@ -568,7 +593,7 @@ function MovieDetailPage({
 
             <section className="showtime-section" id="lich-chieu">
               <div className="showtime-heading">
-                <div><p className="eyebrow">CHỌN SUẤT CHIẾU</p><h2>Lịch chiếu & sơ đồ ghế</h2></div>
+                <div><h2>Lịch chiếu &amp; sơ đồ ghế</h2></div>
                 <label className="field">
                   Lọc theo ngày
                   <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
@@ -602,7 +627,7 @@ function MovieDetailPage({
               {selectedShowtime && (
                 <div className="public-seat-panel">
                   <div className="seat-heading">
-                    <div><p className="eyebrow">SƠ ĐỒ GHẾ</p><h3>{selectedShowtime.cinema_name} · {selectedShowtime.auditorium_name}</h3></div>
+                    <div><h3>{selectedShowtime.cinema_name} · {selectedShowtime.auditorium_name}</h3></div>
                     <span>{seats.length} ghế</span>
                   </div>
                   <p className="screen-label">MÀN HÌNH</p>
@@ -866,11 +891,11 @@ function AuthPage({ mode }) {
     <>
       <main className="auth-page">
         <a className="brand auth-brand" href="/">
-          <span className="brand-mark" aria-hidden="true">L</span>
-          <span>Lotte <small>CINEMA</small></span>
+          <span className="brand-mark" aria-hidden="true">Q</span>
+          <span>NMQ <small>CINEMA</small></span>
         </a>
         <section className="auth-card">
-        <p className="eyebrow">{isRegister ? 'THÀNH VIÊN Lotte' : isReset ? 'KHÔI PHỤC TÀI KHOẢN' : 'CHÀO MỪNG TRỞ LẠI'}</p>
+        <p className="eyebrow">{isRegister ? 'Thành viên NMQ' : isReset ? 'Khôi phục tài khoản' : 'Chào mừng trở lại'}</p>
         <h1>
           {isRegister
             ? registerStep === 'verify' ? 'Xác thực email' : registerStep === 'done' ? 'Đã xác thực email' : 'Tạo tài khoản'
@@ -889,7 +914,7 @@ function AuthPage({ mode }) {
                 : resetStep === 'confirm'
                   ? `Nhập mã OTP đã gửi tới ${values.email} và mật khẩu mới.`
                   : 'Nhập email đăng ký để nhận mã OTP, sau đó đặt mật khẩu mới.'
-              : 'Đăng nhập để đặt vé và quản lý tài khoản Lotte.'}
+              : 'Đăng nhập để đặt vé và quản lý tài khoản NMQ.'}
         </p>
         {doneStep ? (
           <>
@@ -1000,7 +1025,7 @@ function Dashboard({
     <>
       <div className="dashboard-shell">
         <header className="dashboard-header">
-          <a className="brand" href="/"><span className="brand-mark" aria-hidden="true">L</span><span>Lotte <small>CINEMA</small></span></a>
+          <a className="brand" href="/"><span className="brand-mark" aria-hidden="true">Q</span><span>NMQ <small>CINEMA</small></span></a>
           <div className="dashboard-user">
             <div><strong>{user.fullName}</strong><span>{roleLabels[role]}</span></div>
             <button className="text-button" type="button" onClick={onLogout}>Đăng xuất</button>
@@ -1022,7 +1047,6 @@ function PolicyPage({ page, user, onLogout }) {
       <Header user={user} onLogout={onLogout} />
       <main className="policy-page">
         <a className="back-home" href="/">← Về trang chủ</a>
-        <p className="eyebrow">THÔNG TIN</p>
         <h1>{page.title}</h1>
         <p className="policy-updated">Cập nhật lần cuối: {page.updated}</p>
         {page.intro && <p className="policy-intro">{page.intro}</p>}

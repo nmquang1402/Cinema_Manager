@@ -51,7 +51,7 @@ public class RegistrationService {
 			JavaMailSender mailSender,
 			@Value("${app.mail.enabled:false}") boolean mailEnabled,
 			@Value("${app.auth.otp-log-enabled:false}") boolean otpLogEnabled,
-			@Value("${app.mail.from:no-reply@lotte.local}") String mailFrom) {
+			@Value("${app.mail.from:no-reply@nmq.local}") String mailFrom) {
 		this.jdbcTemplate = jdbcTemplate;
 		this.userRepository = userRepository;
 		this.roleRepository = roleRepository;
@@ -202,7 +202,7 @@ public class RegistrationService {
 		SimpleMailMessage message = new SimpleMailMessage();
 		message.setFrom(mailFrom);
 		message.setTo(email);
-		message.setSubject("Mã xác nhận đăng ký tài khoản Lotte");
+		message.setSubject("Mã xác nhận đăng ký tài khoản NMQ");
 		message.setText("Mã OTP đăng ký tài khoản của bạn là " + otp
 				+ ". Mã có hiệu lực trong " + OTP_TTL_MINUTES
 				+ " phút. Nếu bạn không thực hiện đăng ký, hãy bỏ qua email này.");

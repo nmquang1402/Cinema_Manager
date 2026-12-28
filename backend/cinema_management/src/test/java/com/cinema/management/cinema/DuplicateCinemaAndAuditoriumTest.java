@@ -56,10 +56,10 @@ class DuplicateCinemaAndAuditoriumTest {
 
 	@Test
 	void rejectsCinemaAtSameAddressIgnoringCaseAndSpaces() {
-		service.createCinema(new CinemaRequest("Rạp 1", "123 Đường Lotte", "0900000001", "ACTIVE"));
+		service.createCinema(new CinemaRequest("Rạp 1", "123 Đường NMQ", "0900000001", "ACTIVE"));
 
 		ApiException exception = assertThrows(ApiException.class, () -> service.createCinema(
-				new CinemaRequest("Rạp 2", "  123 đường lotte  ", "0900000002", "ACTIVE")));
+				new CinemaRequest("Rạp 2", "  123 đường nmq  ", "0900000002", "ACTIVE")));
 
 		assertEquals(409, exception.getStatus().value());
 		assertTrue(exception.getMessage().contains("địa điểm"));

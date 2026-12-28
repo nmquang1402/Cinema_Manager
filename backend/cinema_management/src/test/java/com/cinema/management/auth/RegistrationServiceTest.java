@@ -70,7 +70,7 @@ class RegistrationServiceTest {
 		when(userRepository.save(any(AppUser.class))).thenAnswer(invocation -> invocation.getArgument(0));
 		service = new RegistrationService(
 				jdbcTemplate, userRepository, roleRepository, passwordEncoder, mailSender, true, false,
-				"no-reply@lotte.local");
+				"no-reply@nmq.local");
 	}
 
 	@Test
@@ -226,7 +226,7 @@ class RegistrationServiceTest {
 	void registerIsUnavailableWhenNoDeliveryMethodIsConfigured() {
 		RegistrationService unconfigured = new RegistrationService(
 				jdbcTemplate, userRepository, roleRepository, passwordEncoder, mailSender, false, false,
-				"no-reply@lotte.local");
+				"no-reply@nmq.local");
 
 		ApiException error = assertThrows(ApiException.class, () -> unconfigured.register(new RegisterRequest(
 				"No Mail", "nomail@example.com", null, "safe-password-123")));
@@ -258,7 +258,7 @@ class RegistrationServiceTest {
 		String text = captor.getValue().getText();
 		Matcher matcher = OTP_PATTERN.matcher(text == null ? "" : text);
 		assertTrue(matcher.find(), "Email OTP phải chứa mã 6 chữ số: " + text);
-		assertEquals("Mã xác nhận đăng ký tài khoản Lotte", captor.getValue().getSubject());
+		assertEquals("Mã xác nhận đăng ký tài khoản NMQ", captor.getValue().getSubject());
 		return matcher.group(1);
 	}
 }

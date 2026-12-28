@@ -47,7 +47,7 @@ export default function ChatWidget({ onBookingCreated }) {
       {open && (
         <section className="chat-panel" aria-label="Trợ lý AI đặt vé">
           <header className="chat-header">
-            <strong>Trợ lý Lotte AI</strong>
+            <strong>Trợ lý NMQ AI</strong>
             <button type="button" className="chat-close" aria-label="Đóng trợ lý AI" onClick={() => setOpen(false)}>
               ×
             </button>

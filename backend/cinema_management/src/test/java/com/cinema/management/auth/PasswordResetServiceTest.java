@@ -62,7 +62,7 @@ class PasswordResetServiceTest {
 		userRepository = mock(UserRepository.class);
 		passwordEncoder = new BCryptPasswordEncoder();
 		service = new PasswordResetService(
-				jdbcTemplate, userRepository, passwordEncoder, mailSender, true, false, "no-reply@lotte.local");
+				jdbcTemplate, userRepository, passwordEncoder, mailSender, true, false, "no-reply@nmq.local");
 	}
 
 	@Test
@@ -191,7 +191,7 @@ class PasswordResetServiceTest {
 	@Test
 	void requestIsUnavailableWhenNoDeliveryMethodIsConfigured() {
 		PasswordResetService unconfigured = new PasswordResetService(
-				jdbcTemplate, userRepository, passwordEncoder, mailSender, false, false, "no-reply@lotte.local");
+				jdbcTemplate, userRepository, passwordEncoder, mailSender, false, false, "no-reply@nmq.local");
 
 		ApiException error = assertThrows(ApiException.class, () -> unconfigured.request("user@example.com"));
 

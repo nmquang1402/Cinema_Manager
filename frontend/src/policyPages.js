@@ -2,12 +2,12 @@ export const policyPages = {
   '/dieu-khoan-su-dung': {
     title: 'Điều khoản sử dụng',
     updated: '22/12/2026',
-    intro: 'Chào mừng bạn đến với Lotte Cinema. Khi truy cập website, tạo tài khoản hoặc sử dụng dịch vụ đặt vé trực tuyến, bạn đồng ý tuân thủ các điều khoản dưới đây. Nếu không đồng ý, vui lòng ngừng sử dụng dịch vụ.',
+    intro: 'Chào mừng bạn đến với NMQ Cinema. Khi truy cập website, tạo tài khoản hoặc sử dụng dịch vụ đặt vé trực tuyến, bạn đồng ý tuân thủ các điều khoản dưới đây. Nếu không đồng ý, vui lòng ngừng sử dụng dịch vụ.',
     sections: [
       {
         heading: '1. Phạm vi áp dụng',
         paragraphs: [
-          'Các điều khoản này áp dụng cho toàn bộ website, ứng dụng và dịch vụ đặt vé, thanh toán, check-in, quản lý tài khoản và trợ lý ChatBot của Lotte Cinema (sau đây gọi là "Hệ thống").',
+          'Các điều khoản này áp dụng cho toàn bộ website, ứng dụng và dịch vụ đặt vé, thanh toán, check-in, quản lý tài khoản và trợ lý ChatBot của NMQ Cinema (sau đây gọi là "Hệ thống").',
         ],
       },
       {
@@ -16,7 +16,7 @@ export const policyPages = {
           'Bạn cần cung cấp thông tin chính xác (họ tên, email, số điện thoại) khi đăng ký và cập nhật kịp thời nếu thông tin thay đổi.',
           'Bạn tự chịu trách nhiệm bảo mật mật khẩu và mọi hoạt động phát sinh từ tài khoản của mình.',
           'Không chia sẻ tài khoản cho người khác sử dụng hoặc mua bán, chuyển nhượng tài khoản trái phép.',
-          'Lotte Cinema có quyền tạm khóa hoặc chấm dứt tài khoản có hành vi gian lận, lạm dụng khuyến mãi hoặc vi phạm các điều khoản này.',
+          'NMQ Cinema có quyền tạm khóa hoặc chấm dứt tài khoản có hành vi gian lận, lạm dụng khuyến mãi hoặc vi phạm các điều khoản này.',
         ],
       },
       {
@@ -72,20 +72,20 @@ export const policyPages = {
       {
         heading: '9. Quyền sở hữu trí tuệ',
         paragraphs: [
-          'Toàn bộ tên thương hiệu, giao diện, nội dung, hình ảnh, mã nguồn và tài liệu trên Hệ thống thuộc quyền sở hữu của Lotte Cinema hoặc bên cung cấp nội dung hợp pháp. Bạn không được sao chép, sửa đổi, phân phối lại khi chưa có sự đồng ý bằng văn bản.',
+          'Toàn bộ tên thương hiệu, giao diện, nội dung, hình ảnh, mã nguồn và tài liệu trên Hệ thống thuộc quyền sở hữu của NMQ Cinema hoặc bên cung cấp nội dung hợp pháp. Bạn không được sao chép, sửa đổi, phân phối lại khi chưa có sự đồng ý bằng văn bản.',
         ],
       },
       {
         heading: '10. Giới hạn trách nhiệm',
         bullets: [
-          'Lotte Cinema không chịu trách nhiệm đối với gián đoạn do sự cố đường truyền, điện, thiết bị của người dùng hoặc các trường hợp bất khả kháng ngoài tầm kiểm soát.',
+          'NMQ Cinema không chịu trách nhiệm đối với gián đoạn do sự cố đường truyền, điện, thiết bị của người dùng hoặc các trường hợp bất khả kháng ngoài tầm kiểm soát.',
           'Lịch chiếu có thể được điều chỉnh, hủy hoặc thay đổi phòng chiếu do yêu cầu vận hành; khi đó khách hàng được hỗ trợ đổi suất hoặc hoàn tiền theo chính sách hoàn vé.',
         ],
       },
       {
         heading: '11. Thay đổi điều khoản',
         paragraphs: [
-          'Lotte Cinema có thể cập nhật các điều khoản này theo từng thời điểm và sẽ đăng tải phiên bản mới trên Hệ thống. Việc bạn tiếp tục sử dụng dịch vụ sau ngày cập nhật được xem là đồng ý với nội dung mới.',
+          'NMQ Cinema có thể cập nhật các điều khoản này theo từng thời điểm và sẽ đăng tải phiên bản mới trên Hệ thống. Việc bạn tiếp tục sử dụng dịch vụ sau ngày cập nhật được xem là đồng ý với nội dung mới.',
         ],
       },
       {
@@ -97,7 +97,7 @@ export const policyPages = {
       {
         heading: '13. Liên hệ',
         paragraphs: [
-          'Mọi thắc mắc về điều khoản sử dụng, vui lòng liên hệ hotline 1900 1234 hoặc email hello@lottecinema.vn.',
+          'Mọi thắc mắc về điều khoản sử dụng, vui lòng liên hệ hotline 1900 1234 hoặc email hello@nmqcinema.vn.',
         ],
       },
     ],
@@ -106,12 +106,12 @@ export const policyPages = {
   '/chinh-sach-bao-mat': {
     title: 'Chính sách bảo mật',
     updated: '22/12/2026',
-    intro: 'Lotte Cinema tôn trọng quyền riêng tư của bạn. Chính sách này mô tả cách chúng tôi thu thập, sử dụng, bảo vệ và chia sẻ thông tin cá nhân khi bạn sử dụng website và dịch vụ đặt vé.',
+    intro: 'NMQ Cinema tôn trọng quyền riêng tư của bạn. Chính sách này mô tả cách chúng tôi thu thập, sử dụng, bảo vệ và chia sẻ thông tin cá nhân khi bạn sử dụng website và dịch vụ đặt vé.',
     sections: [
       {
         heading: '1. Phạm vi áp dụng',
         paragraphs: [
-          'Chính sách áp dụng cho tất cả người dùng truy cập website Lotte Cinema, bao gồm khách hàng đăng ký tài khoản và khách mua vé tại quầy.',
+          'Chính sách áp dụng cho tất cả người dùng truy cập website NMQ Cinema, bao gồm khách hàng đăng ký tài khoản và khách mua vé tại quầy.',
         ],
       },
       {
@@ -184,7 +184,7 @@ export const policyPages = {
       {
         heading: '10. Thay đổi chính sách và liên hệ',
         paragraphs: [
-          'Chính sách có thể được cập nhật theo thời điểm và phiên bản mới sẽ được đăng tải trên Hệ thống. Nếu có yêu cầu về dữ liệu cá nhân, vui lòng liên hệ hotline 1900 1234 hoặc email hello@lottecinema.vn.',
+          'Chính sách có thể được cập nhật theo thời điểm và phiên bản mới sẽ được đăng tải trên Hệ thống. Nếu có yêu cầu về dữ liệu cá nhân, vui lòng liên hệ hotline 1900 1234 hoặc email hello@nmqcinema.vn.',
         ],
       },
     ],
@@ -193,7 +193,7 @@ export const policyPages = {
   '/chinh-sach-hoan-ve': {
     title: 'Chính sách hoàn vé',
     updated: '22/12/2026',
-    intro: 'Chính sách này quy định điều kiện, quy trình và thời gian xử lý khi khách hàng hủy đơn đặt vé hoặc yêu cầu hoàn/đổi vé tại Lotte Cinema.',
+    intro: 'Chính sách này quy định điều kiện, quy trình và thời gian xử lý khi khách hàng hủy đơn đặt vé hoặc yêu cầu hoàn/đổi vé tại NMQ Cinema.',
     sections: [
       {
         heading: '1. Nguyên tắc chung',
@@ -216,7 +216,7 @@ export const policyPages = {
         bullets: [
           'Rạp hủy hoặc thay đổi suất chiếu, phòng chiếu làm khách hàng không thể sử dụng vé đã mua.',
           'Sự cố kỹ thuật của rạp hoặc hệ thống dẫn đến không thể chiếu phim hoặc vé bị trùng lặp, lỗi dữ liệu.',
-          'Các trường hợp bất khả kháng khác được Lotte Cinema xem xét theo từng trường hợp cụ thể.',
+          'Các trường hợp bất khả kháng khác được NMQ Cinema xem xét theo từng trường hợp cụ thể.',
         ],
         paragraphs: [
           'Các trường hợp không thuộc danh mục trên (ví dụ: thay đổi ý định cá nhân, đến muộn, không thể tham gia) sẽ không được hoàn tiền theo chính sách chung, trừ khi có chương trình ưu đãi riêng được công bố.',
@@ -225,7 +225,7 @@ export const policyPages = {
       {
         heading: '4. Quy trình yêu cầu hoàn vé',
         bullets: [
-          'Liên hệ hotline 1900 1234 hoặc email hello@lottecinema.vn càng sớm càng tốt, chậm nhất trong vòng 24 giờ kể từ giờ chiếu dự kiến của suất chiếu liên quan.',
+          'Liên hệ hotline 1900 1234 hoặc email hello@nmqcinema.vn càng sớm càng tốt, chậm nhất trong vòng 24 giờ kể từ giờ chiếu dự kiến của suất chiếu liên quan.',
           'Cung cấp mã đơn, mã vé, thông tin tài khoản đặt vé và mô tả sự cố kèm hình ảnh/chứng từ nếu có.',
           'Bộ phận chăm sóc khách hàng xác minh thông tin và thông báo kết quả xử lý cho khách hàng.',
         ],
@@ -247,7 +247,7 @@ export const policyPages = {
       {
         heading: '7. Liên hệ hỗ trợ',
         paragraphs: [
-          'Hotline: 1900 1234 — Email: hello@lottecinema.vn — Địa chỉ: 175 Tây Sơn, Kim Liên, TP. Hà Nội.',
+          'Hotline: 1900 1234 — Email: hello@nmqcinema.vn — Địa chỉ: 175 Tây Sơn, Kim Liên, TP. Hà Nội.',
         ],
       },
     ],
@@ -256,7 +256,7 @@ export const policyPages = {
   '/cau-hoi-thuong-gap': {
     title: 'Câu hỏi thường gặp',
     updated: '22/12/2026',
-    intro: 'Tổng hợp các câu hỏi thường gặp về đặt vé, thanh toán, check-in và sử dụng dịch vụ tại Lotte Cinema.',
+    intro: 'Tổng hợp các câu hỏi thường gặp về đặt vé, thanh toán, check-in và sử dụng dịch vụ tại NMQ Cinema.',
     sections: [
       {
         heading: 'Làm thế nào để đặt vé trực tuyến?',
@@ -309,27 +309,27 @@ export const policyPages = {
       {
         heading: 'Tài khoản của tôi không đăng nhập được?',
         paragraphs: [
-          'Hãy kiểm tra lại email, mật khẩu và tình trạng tài khoản. Nếu tài khoản bị khóa hoặc bạn không nhận được email đặt lại mật khẩu, vui lòng liên hệ hotline 1900 1234 hoặc email hello@lottecinema.vn để được hỗ trợ.',
+          'Hãy kiểm tra lại email, mật khẩu và tình trạng tài khoản. Nếu tài khoản bị khóa hoặc bạn không nhận được email đặt lại mật khẩu, vui lòng liên hệ hotline 1900 1234 hoặc email hello@nmqcinema.vn để được hỗ trợ.',
         ],
       },
       {
         heading: 'Liên hệ hỗ trợ bằng cách nào?',
         paragraphs: [
-          'Hotline: 1900 1234 — Email: hello@lottecinema.vn — Địa chỉ: 175 Tây Sơn, Kim Liên, TP. Hà Nội.',
+          'Hotline: 1900 1234 — Email: hello@nmqcinema.vn — Địa chỉ: 175 Tây Sơn, Kim Liên, TP. Hà Nội.',
         ],
       },
     ],
   },
 
   '/gioi-thieu': {
-    title: 'Giới thiệu Lotte Cinema',
+    title: 'Giới thiệu NMQ Cinema',
     updated: '22/12/2026',
-    intro: 'Lotte Cinema là hệ thống rạp chiếu phim hiện đại mang đến cho khán giả trải nghiệm điện ảnh trọn vẹn với chất lượng phòng chiếu, âm thanh và dịch vụ khách hàng chuẩn mực.',
+    intro: 'NMQ Cinema là hệ thống rạp chiếu phim hiện đại mang đến cho khán giả trải nghiệm điện ảnh trọn vẹn với chất lượng phòng chiếu, âm thanh và dịch vụ khách hàng chuẩn mực.',
     sections: [
       {
         heading: 'Về chúng tôi',
         paragraphs: [
-          'Lotte Cinema không ngừng nâng cấp cơ sở vật chất, ứng dụng công nghệ trong đặt vé và chăm sóc khách hàng để mỗi lần đến rạp là một trải nghiệm đáng nhớ. Hệ thống chiếu các phim điện ảnh trong nước và quốc tế với lịch chiếu được cập nhật liên tục.',
+          'NMQ Cinema không ngừng nâng cấp cơ sở vật chất, ứng dụng công nghệ trong đặt vé và chăm sóc khách hàng để mỗi lần đến rạp là một trải nghiệm đáng nhớ. Hệ thống chiếu các phim điện ảnh trong nước và quốc tế với lịch chiếu được cập nhật liên tục.',
         ],
       },
       {
@@ -354,7 +354,7 @@ export const policyPages = {
       {
         heading: 'Liên hệ',
         paragraphs: [
-          'Địa chỉ: 175 Tây Sơn, Kim Liên, TP. Hà Nội — Hotline: 1900 1234 — Email: hello@lottecinema.vn.',
+          'Địa chỉ: 175 Tây Sơn, Kim Liên, TP. Hà Nội — Hotline: 1900 1234 — Email: hello@nmqcinema.vn.',
         ],
       },
     ],

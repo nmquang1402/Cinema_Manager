@@ -102,7 +102,7 @@ describe('shared footer', () => {
   it('renders the shared footer on authentication pages', async () => {
     render(<App />)
 
-    expect(await screen.findByText('© 2026 Lotte Cinema')).toBeInTheDocument()
+    expect(await screen.findByText('© 2026 NMQ Cinema')).toBeInTheDocument()
     expect(screen.getAllByRole('contentinfo')).toHaveLength(1)
   })
 
@@ -181,7 +181,7 @@ describe('customer movie favorites', () => {
   it('filters movies from the header status selector', async () => {
     window.history.replaceState({}, '', '/')
     apiRequest.mockImplementation(async (path) => {
-      if (path === '/api/customer/cinemas') return [{ id: 1, name: 'Rạp 1', address: '123 Đường Lotte' }]
+      if (path === '/api/customer/cinemas') return [{ id: 1, name: 'Rạp 1', address: '123 Đường NMQ' }]
       if (path === '/api/auth/me') return { id: 7, roles: ['CUSTOMER'], fullName: 'Test Customer' }
       if (path === '/api/customer/movies') return [movie]
       if (path === '/api/customer/movies?status=COMING_SOON') return []
@@ -194,7 +194,7 @@ describe('customer movie favorites', () => {
     expect(screen.getByLabelText('Chọn rạp phim')).toBeInTheDocument()
     expect(screen.getByLabelText('Chọn trạng thái phim')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Chọn rạp phim'), { target: { value: '1' } })
-    expect(await screen.findByText('123 Đường Lotte')).toBeInTheDocument()
+    expect(await screen.findByText('123 Đường NMQ')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Chọn trạng thái phim'), { target: { value: 'COMING_SOON' } })
 
     await waitFor(() => {

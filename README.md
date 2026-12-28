@@ -1,6 +1,6 @@
-# Lotte Cinema
+# NMQ Cinema
 
-Website Lotte Cinema sử dụng React/Vite, Spring Boot và MySQL 8.0. Ứng dụng có đăng ký/đăng nhập bằng session cookie và BCrypt; khách hàng xem phim ở trang chủ và mở không gian tài khoản qua liên kết tên tài khoản, nhân viên và quản trị viên có trang riêng.
+Website NMQ Cinema sử dụng React/Vite, Spring Boot và MySQL 8.0. Ứng dụng có đăng ký/đăng nhập bằng session cookie và BCrypt; khách hàng xem phim ở trang chủ và mở không gian tài khoản qua liên kết tên tài khoản, nhân viên và quản trị viên có trang riêng.
 
 ## Chạy local
 

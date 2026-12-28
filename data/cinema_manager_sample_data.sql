@@ -39,9 +39,9 @@ VALUES
 
 INSERT INTO cinemas (id, name, address, phone, status)
 VALUES
-    (1, 'Lotte Quận 1', '123 Đường Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh', '02830000001', 'ACTIVE'),
-    (2, 'Lotte Cầu Giấy', '45 Đường Trần Duy Hưng, Cầu Giấy, Hà Nội', '02430000002', 'ACTIVE'),
-    (3, 'Lotte Hải Châu', '78 Đường Bạch Đằng, Hải Châu, Đà Nẵng', '02363000003', 'ACTIVE');
+    (1, 'NMQ Quận 1', '123 Đường Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh', '02830000001', 'ACTIVE'),
+    (2, 'NMQ Cầu Giấy', '45 Đường Trần Duy Hưng, Cầu Giấy, Hà Nội', '02430000002', 'ACTIVE'),
+    (3, 'NMQ Hải Châu', '78 Đường Bạch Đằng, Hải Châu, Đà Nẵng', '02363000003', 'ACTIVE');
 
 INSERT INTO staff_profiles (user_id, staff_code, cinema_id)
 VALUES
