@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AdminWorkspace from './AdminWorkspace.jsx'
 import CustomerWorkspace from './CustomerWorkspace.jsx'
 import PaymentCheckout from './PaymentCheckout.jsx'
@@ -18,6 +18,24 @@ const roleHomes = {
   CUSTOMER: '/',
   STAFF: '/staff',
   ADMIN: '/admin',
+}
+
+function BrandMark() {
+  // Q cuộn phim: vành reel, 5 lỗ sprocket và đuôi cuộn phim toả ra góc dưới phải.
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 48 48" focusable="false">
+        <circle className="q-reel" cx="21" cy="21" r="12.5" />
+        <circle className="q-hole" cx="21" cy="12.5" r="1.9" />
+        <circle className="q-hole" cx="29.1" cy="18.4" r="1.9" />
+        <circle className="q-hole" cx="26" cy="27.8" r="1.9" />
+        <circle className="q-hole" cx="16" cy="27.8" r="1.9" />
+        <circle className="q-hole" cx="12.9" cy="18.4" r="1.9" />
+        <circle className="q-axis" cx="21" cy="21" r="3" />
+        <path className="q-tail" d="M30.5 30.5 L39 39" />
+      </svg>
+    </span>
+  )
 }
 
 function movieStatusLabel(status) {
@@ -106,7 +124,7 @@ function Header({ user, onLogout }) {
   return (
     <header className="site-header">
       <a className="brand" href="/" aria-label="NMQ Cinema - Trang chủ">
-        <span className="brand-mark" aria-hidden="true">Q</span>
+        <BrandMark />
         <span>NMQ <small>CINEMA</small></span>
       </a>
       <div className="header-account">
@@ -132,7 +150,7 @@ function SiteFooter() {
       <div className="footer-main">
         <div className="footer-brand-col">
           <a className="brand footer-brand" href="/">
-            <span className="brand-mark" aria-hidden="true">Q</span>
+            <BrandMark />
             <span>NMQ <small>CINEMA</small></span>
           </a>
           <p className="footer-tagline">Chọn phim, chọn ghế, chọn một tối để nhớ. NMQ Cinema giữ chỗ cho bạn.</p>
@@ -197,6 +215,7 @@ function HomePage({
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [savingFavoriteId, setSavingFavoriteId] = useState(null)
+  const searchBoxRef = useRef(null)
   const isCustomer = user?.roles?.includes('CUSTOMER')
   const status = selectedMovieStatus
 
@@ -239,6 +258,17 @@ function HomePage({
     return () => controller.abort()
   }, [isCustomer])
 
+  function scrollSearchToTop() {
+    const box = searchBoxRef.current
+    if (!box) return
+    const header = document.querySelector('.site-header')
+    const headerHeight = header ? header.getBoundingClientRect().height : 0
+    const top = box.getBoundingClientRect().top + window.scrollY - headerHeight - 12
+    if (window.scrollY > Math.max(0, top)) {
+      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+    }
+  }
+
   async function toggleFavorite(movie) {
     const movieKey = String(movie.id)
     const isFavorite = favoriteIds.has(movieKey)
@@ -279,15 +309,19 @@ function HomePage({
             <p className="hero-kicker">NMQ Cinema</p>
             <h1>Màn bạc không chờ ai.</h1>
             <p className="hero-lede">Chọn phim, chọn ghế, chọn tối nay. Giữ chỗ 10 phút, thanh toán xong là bước vào rạp.</p>
-            <label className="hero-search">
-              <span className="hero-search-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" focusable="false"><path d="M10.5 4a6.5 6.5 0 1 0 3.9 11.7l4.2 4.2 1.4-1.4-4.2-4.2A6.5 6.5 0 0 0 10.5 4Zm0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z" /></svg>
-              </span>
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm phim theo tên…" aria-label="Tìm phim" />
-            </label>
           </div>
           <div className="home-hero-art" aria-hidden="true">
             <span className="hero-mark">Q</span>
+            <svg className="hero-reel" viewBox="0 0 48 48" focusable="false">
+              <circle className="q-reel" cx="21" cy="21" r="12.5" />
+              <circle className="q-hole" cx="21" cy="12.5" r="1.9" />
+              <circle className="q-hole" cx="29.1" cy="18.4" r="1.9" />
+              <circle className="q-hole" cx="26" cy="27.8" r="1.9" />
+              <circle className="q-hole" cx="16" cy="27.8" r="1.9" />
+              <circle className="q-hole" cx="12.9" cy="18.4" r="1.9" />
+              <circle className="q-axis" cx="21" cy="21" r="3" />
+              <path className="q-tail" d="M30.5 30.5 L39 39" />
+            </svg>
           </div>
         </section>
         <section className="movies-section" id="phim">
@@ -296,7 +330,19 @@ function HomePage({
               <p className="section-kicker">Phim tại NMQ</p>
               <h2>Đang chiếu &amp; sắp chiếu</h2>
             </div>
-            <p className="section-note">Giữ ghế 10 phút · Thanh toán an toàn</p>
+            <label className="catalog-search" ref={searchBoxRef}>
+              <span className="catalog-search-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false"><path d="M10.5 4a6.5 6.5 0 1 0 3.9 11.7l4.2 4.2 1.4-1.4-4.2-4.2A6.5 6.5 0 0 0 10.5 4Zm0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z" /></svg>
+              </span>
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onFocus={scrollSearchToTop}
+                onPointerDown={scrollSearchToTop}
+                placeholder="Tìm phim theo tên…"
+                aria-label="Tìm phim"
+              />
+            </label>
           </div>
           {error && <p className="form-message error-message" role="alert">{error}</p>}
           {loading && <p className="empty-state">Đang tải phim…</p>}
@@ -891,7 +937,7 @@ function AuthPage({ mode }) {
     <>
       <main className="auth-page">
         <a className="brand auth-brand" href="/">
-          <span className="brand-mark" aria-hidden="true">Q</span>
+          <BrandMark />
           <span>NMQ <small>CINEMA</small></span>
         </a>
         <section className="auth-card">
@@ -1025,7 +1071,7 @@ function Dashboard({
     <>
       <div className="dashboard-shell">
         <header className="dashboard-header">
-          <a className="brand" href="/"><span className="brand-mark" aria-hidden="true">Q</span><span>NMQ <small>CINEMA</small></span></a>
+          <a className="brand" href="/"><BrandMark /><span>NMQ <small>CINEMA</small></span></a>
           <div className="dashboard-user">
             <div><strong>{user.fullName}</strong><span>{roleLabels[role]}</span></div>
             <button className="text-button" type="button" onClick={onLogout}>Đăng xuất</button>
