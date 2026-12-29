@@ -21,18 +21,12 @@ const roleHomes = {
 }
 
 function BrandMark() {
-  // Q cuộn phim: vành reel, 5 lỗ sprocket và đuôi cuộn phim toả ra góc dưới phải.
+  // Chữ Q hình tròn: vành tròn đều và nét đuôi chéo bắt đầu từ trong vành, cắt qua góc dưới phải.
   return (
     <span className="brand-mark" aria-hidden="true">
       <svg viewBox="0 0 48 48" focusable="false">
-        <circle className="q-reel" cx="21" cy="21" r="12.5" />
-        <circle className="q-hole" cx="21" cy="12.5" r="1.9" />
-        <circle className="q-hole" cx="29.1" cy="18.4" r="1.9" />
-        <circle className="q-hole" cx="26" cy="27.8" r="1.9" />
-        <circle className="q-hole" cx="16" cy="27.8" r="1.9" />
-        <circle className="q-hole" cx="12.9" cy="18.4" r="1.9" />
-        <circle className="q-axis" cx="21" cy="21" r="3" />
-        <path className="q-tail" d="M30.5 30.5 L39 39" />
+        <circle className="q-ring" cx="22.5" cy="22.5" r="12.5" />
+        <path className="q-tail" d="M30 30 L40 40" />
       </svg>
     </span>
   )
@@ -311,16 +305,9 @@ function HomePage({
             <p className="hero-lede">Chọn phim, chọn ghế, chọn tối nay. Giữ chỗ 10 phút, thanh toán xong là bước vào rạp.</p>
           </div>
           <div className="home-hero-art" aria-hidden="true">
-            <span className="hero-mark">Q</span>
-            <svg className="hero-reel" viewBox="0 0 48 48" focusable="false">
-              <circle className="q-reel" cx="21" cy="21" r="12.5" />
-              <circle className="q-hole" cx="21" cy="12.5" r="1.9" />
-              <circle className="q-hole" cx="29.1" cy="18.4" r="1.9" />
-              <circle className="q-hole" cx="26" cy="27.8" r="1.9" />
-              <circle className="q-hole" cx="16" cy="27.8" r="1.9" />
-              <circle className="q-hole" cx="12.9" cy="18.4" r="1.9" />
-              <circle className="q-axis" cx="21" cy="21" r="3" />
-              <path className="q-tail" d="M30.5 30.5 L39 39" />
+            <svg className="hero-q" viewBox="0 0 48 48" focusable="false">
+              <circle className="hero-q-ring" cx="22.5" cy="22.5" r="12.5" />
+              <path className="hero-q-tail" d="M30 30 L40 40" />
             </svg>
           </div>
         </section>
