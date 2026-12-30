@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
-import { apiRequest, errorMessage, formatDateTime, formatMoney } from './api.js'
-import { buildSeatPositions } from './seatMap.js'
-import { getPaymentPresentation } from './paymentPresentation.js'
+import { apiRequest, errorMessage, formatDateTime, formatMoney } from '../lib/api.js'
+import { buildSeatPositions } from '../lib/seatMap.js'
+import { getPaymentPresentation } from '../lib/paymentPresentation.js'
 
 function todayInVietnam() {
   const parts = new Intl.DateTimeFormat('en-CA', {

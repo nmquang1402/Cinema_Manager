@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
-import { apiRequest, errorMessage, formatMoney } from './api.js'
-import { getPaymentPresentation } from './paymentPresentation.js'
+import { apiRequest, errorMessage, formatMoney } from '../lib/api.js'
+import { getPaymentPresentation } from '../lib/paymentPresentation.js'
 import PaymentProviderOptions from './PaymentProviderOptions.jsx'
 
 export default function PaymentCheckout({

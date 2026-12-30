@@ -1,17 +1,17 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App.jsx'
-import { apiRequest } from './api.js'
+import App from '../App.jsx'
+import { apiRequest } from '../lib/api.js'
 
-vi.mock('./api.js', async (importOriginal) => {
+vi.mock('../lib/api.js', async (importOriginal) => {
   const actual = await importOriginal()
   return { ...actual, apiRequest: vi.fn() }
 })
 
-vi.mock('./AdminWorkspace.jsx', () => ({ default: () => <div data-testid="admin-workspace" /> }))
-vi.mock('./CustomerWorkspace.jsx', () => ({ default: () => <div data-testid="customer-workspace" /> }))
-vi.mock('./StaffWorkspace.jsx', () => ({ default: () => <div data-testid="staff-workspace" /> }))
+vi.mock('../workspaces/AdminWorkspace.jsx', () => ({ default: () => <div data-testid="admin-workspace" /> }))
+vi.mock('../workspaces/CustomerWorkspace.jsx', () => ({ default: () => <div data-testid="customer-workspace" /> }))
+vi.mock('../workspaces/StaffWorkspace.jsx', () => ({ default: () => <div data-testid="staff-workspace" /> }))
 
 describe('customer payment route', () => {
   beforeEach(() => {

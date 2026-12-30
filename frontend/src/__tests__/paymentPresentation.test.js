@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getPaymentPresentation } from './paymentPresentation.js'
+import { getPaymentPresentation } from '../lib/paymentPresentation.js'
 
 describe('getPaymentPresentation', () => {
   it('renders provider image data directly instead of encoding it as a QR payload', () => {

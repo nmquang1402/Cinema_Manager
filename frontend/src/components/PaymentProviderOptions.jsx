@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { apiRequest, errorMessage } from './api.js'
+import { apiRequest, errorMessage } from '../lib/api.js'
 
 const providers = [
   ['MOMO', 'MoMo'],

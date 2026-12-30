@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { apiRequest, errorMessage, formatDateTime, formatMoney } from './api.js'
-import ChatWidget from './ChatWidget.jsx'
-import PaymentProviderOptions from './PaymentProviderOptions.jsx'
+import { apiRequest, errorMessage, formatDateTime, formatMoney } from '../lib/api.js'
+import ChatWidget from '../components/ChatWidget.jsx'
+import PaymentProviderOptions from '../components/PaymentProviderOptions.jsx'
 
 function ticketStatusLabel(status) {
   if (status === 'BOOKED') return 'Chưa check-in'

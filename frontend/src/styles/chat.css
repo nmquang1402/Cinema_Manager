@@ -1,0 +1,41 @@
+/* ---------- Chat widget ---------- */
+.chat-widget { position: fixed; right: 24px; bottom: 24px; z-index: 60; display: grid; justify-items: end; gap: 12px; }
+.chat-toggle {
+  min-width: 64px;
+  height: 52px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--beam);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 20px 36px -16px rgb(0 0 0 / 45%);
+  transition: transform .18s, background .18s;
+}
+.chat-toggle:hover { background: var(--beam-bright); transform: translateY(-2px); }
+.chat-panel {
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(72vh, 580px);
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 34px 74px -30px rgb(0 0 0 / 62%);
+}
+.chat-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; background: var(--ink); color: #fff; }
+.chat-header strong { font-family: var(--font-display); font-size: 19px; font-weight: 600; }
+.chat-close { border: 0; background: transparent; color: rgba(255, 255, 255, .7); cursor: pointer; font-size: 22px; line-height: 1; }
+.chat-close:hover { color: var(--beam); }
+.chat-messages { display: grid; align-content: start; gap: 10px; padding: 16px; overflow-y: auto; max-height: 360px; background: var(--paper); }
+.chat-message { margin: 0; max-width: 88%; padding: 11px 14px; border-radius: 16px; font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
+.chat-message.user { justify-self: end; border-bottom-right-radius: 5px; background: var(--ink); color: var(--beam); }
+.chat-message.assistant { justify-self: start; border: 1px solid var(--line); border-bottom-left-radius: 5px; background: #fff; color: var(--text); }
+.chat-booking-note { margin: 0; padding: 11px 16px; border-top: 1px solid var(--line); background: var(--success-soft); color: var(--text); font-size: 12px; }
+.chat-booking-note a { color: var(--beam-deep); font-weight: 600; }
+.chat-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); background: #fff; }
+.chat-form input { flex: 1; min-width: 0; padding: 11px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--text); font-size: 13px; }
+.chat-form input:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgb(12 30 34 / 8%); }

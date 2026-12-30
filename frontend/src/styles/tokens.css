@@ -1,0 +1,33 @@
+/* NMQ Cinema — "Chiếu đêm" visual system
+   Deep petrol ink, tungsten beam amber, cool mist paper.
+   Display: Playfair Display · UI: Be Vietnam Pro */
+
+:root {
+  --ink: #0c1e22;
+  --ink-2: #143238;
+  --ink-3: #1d454c;
+  --beam: #f2c15a;
+  --beam-bright: #ffd479;
+  --beam-deep: #8a5a0f;
+  --beam-soft: #fbe9c4;
+  --paper: #f1f5f3;
+  --card: #ffffff;
+  --text: #102023;
+  --muted: #5e7275;
+  --line: #d7e2df;
+  --line-strong: #b5c7c2;
+  --danger: #b23a2a;
+  --danger-soft: #f7e2dd;
+  --success: #1f6b56;
+  --success-soft: #dff0e8;
+  --font-body: 'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif;
+  --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --footer-height: 64px;
+  font-family: var(--font-body);
+  color: var(--text);
+  background: var(--paper);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}

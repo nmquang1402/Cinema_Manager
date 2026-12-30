@@ -1,10 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import CustomerWorkspace from './CustomerWorkspace.jsx'
-import { apiRequest } from './api.js'
+import CustomerWorkspace from '../workspaces/CustomerWorkspace.jsx'
+import { apiRequest } from '../lib/api.js'
 
-vi.mock('./api.js', async (importOriginal) => {
+vi.mock('../lib/api.js', async (importOriginal) => {
   const actual = await importOriginal()
   return { ...actual, apiRequest: vi.fn() }
 })
