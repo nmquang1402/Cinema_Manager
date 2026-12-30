@@ -141,7 +141,7 @@ export default function HomePage({
                 key={index}
                 aria-hidden={index !== heroSlide}
               >
-                <p className="hero-ad">Liên hệ quảng cáo qua email: <a href="mailto:hello@nmqcinema.vn">hello@nmqcinema.vn</a></p>
+                <p className="hero-ad">Liên hệ quảng cáo qua email: <a href="mailto:nmquang1422003@gmail.com">nmquang1422003@gmail.com</a></p>
               </div>
             ))}
           </div>
