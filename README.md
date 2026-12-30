@@ -26,6 +26,34 @@ npm run dev
 
 Vite proxy `/api` tới Spring Boot tại `http://localhost:8080` mặc định. Đặt biến `BACKEND_URL` nếu backend chạy ở địa chỉ khác.
 
+Để xem trước giao diện mà không cần backend, chạy chế độ mock (dữ liệu giả trong `mock/demo.js`):
+
+```powershell
+npm run dev:mock
+```
+
+Ứng dụng mở tại `http://localhost:5173`.
+
+Kiểm thử và build giao diện:
+
+```powershell
+npm test          # chế độ watch
+npx vitest run    # chạy một lần
+npm run build
+```
+
+Cấu trúc thư mục `frontend/src`:
+
+- `pages/` — các trang: `HomePage`, `MovieDetailPage`, `AuthPage`, `PolicyPage`, `PaymentPage`, `Dashboard`.
+- `components/` — thành phần dùng chung: `Header`, `SiteFooter`, `FilterMenu`, `MovieCard`, `BrandMark`, `ChatWidget`, `PaymentCheckout`, `PaymentProviderOptions`.
+- `workspaces/` — không gian làm việc theo vai trò: `CustomerWorkspace`, `StaffWorkspace`, `AdminWorkspace`.
+- `lib/` — tiện ích: `api.js`, `roles.js`, `movie.js`, `seatMap.js`, `paymentPresentation.js`.
+- `data/` — nội dung trang chính sách (`policyPages.js`).
+- `styles/` — CSS tách theo miền: `tokens.css`, `base.css`, `layout.css`, `pages.css`, `workspaces.css`, `chat.css`, `responsive.css`.
+- `__tests__/` — kiểm thử Vitest.
+
+Giao diện dùng thương hiệu NMQ Cinema, logo chữ Q hình tròn và email liên hệ/quảng cáo `hello@nmqcinema.vn` hiển thị ở footer và dòng thông báo trên hero trang chủ.
+
 ## API
 
 API dùng session cookie `JSESSIONID` và CSRF. Gọi `GET /api/auth/csrf` trước các request `POST`, `PUT`, `PATCH`, `DELETE`, giữ cookie và gửi lại token bằng header `X-XSRF-TOKEN`.
@@ -104,6 +132,8 @@ Thêm các GitHub Actions secrets sau:
 - `SERVER_DEPLOY_PATH`: đường dẫn thư mục deploy trên server (ví dụ `/opt/cinema-manager`).
 
 Đảm bảo package GHCR được phép tải bởi server (package public hoặc cấu hình đăng nhập registry phù hợp). Workflow đưa `docker-compose.prod.yml` lên server; `.env` phải được tạo thủ công trên server và không commit lên Git. Hãy dùng runner GitHub-hosted và key được giới hạn quyền phù hợp. Workflow deploy hiện dùng cổng HTTP mặc định 80; đặt `APP_PORT` nếu server dùng cổng khác.
+
+Khi deploy, workflow đăng nhập GHCR trên server bằng token của GitHub Actions, kéo image mới và chạy `docker compose -f docker-compose.prod.yml up -d --remove-orphans` trong thư mục `SERVER_DEPLOY_PATH` (ví dụ `/opt/cinema-manager`).
 
 ### Thanh toán MoMo và ZaloPay
 
