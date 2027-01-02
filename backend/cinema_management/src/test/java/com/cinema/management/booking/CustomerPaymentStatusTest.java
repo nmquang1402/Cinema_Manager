@@ -14,6 +14,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.web.client.RestClient;
 
+import com.cinema.management.booking.counter.CounterSaleQuery;
+import com.cinema.management.booking.expiry.BookingExpiryService;
+import com.cinema.management.booking.payment.BookingPaymentService;
+import com.cinema.management.booking.payment.provider.PaymentProviderService;
+import com.cinema.management.booking.shift.ShiftService;
+import com.cinema.management.booking.ticket.TicketIssuer;
+
 import tools.jackson.databind.ObjectMapper;
 
 class CustomerPaymentStatusTest {
@@ -61,11 +68,15 @@ class CustomerPaymentStatusTest {
 				"https://sb-openapi.zalopay.vn/v2/create",
 				"https://sb-openapi.zalopay.vn/v2/query") {
 			@Override
-			public Optional<ProviderNotification> queryPaymentStatus(String provider, String orderId) {
+			public Optional<PaymentProviderService.ProviderNotification> queryPaymentStatus(
+					String provider, String orderId) {
 				return Optional.empty();
 			}
 		};
-		BookingService service = new BookingService(jdbcTemplate, provider, true);
+		CounterSaleQuery counterSaleQuery = new CounterSaleQuery(jdbcTemplate, new ShiftService(jdbcTemplate));
+		BookingPaymentService service = new BookingPaymentService(
+				jdbcTemplate, provider, counterSaleQuery,
+				new BookingExpiryService(jdbcTemplate), new TicketIssuer(jdbcTemplate), true);
 
 		Map<String, Object> payment = service.paymentStatus(USER_ID, PAYMENT_ID);
 

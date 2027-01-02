@@ -1,4 +1,4 @@
-package com.cinema.management.booking;
+package com.cinema.management.booking.payment;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

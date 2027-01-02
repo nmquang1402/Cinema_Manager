@@ -24,13 +24,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
-import com.cinema.management.booking.BookingService;
+import com.cinema.management.booking.customer.CustomerBookingService;
+import com.cinema.management.booking.support.SeatHoldService;
 import com.cinema.management.catalog.MovieCatalogService;
 import com.cinema.management.chat.ChatDtos.ChatRequest;
 import com.cinema.management.chat.ChatDtos.ChatResponse;
 import com.cinema.management.chat.ChatLlmClient.Reply;
 import com.cinema.management.chat.ChatLlmClient.ToolCall;
-import com.cinema.management.cinema.CinemaManagementService;
+import com.cinema.management.chat.store.ChatConversationStore;
+import com.cinema.management.chat.tool.ChatToolService;
+import com.cinema.management.cinema.showtime.SeatMapService;
+import com.cinema.management.cinema.showtime.ShowtimeService;
 import com.cinema.management.common.ApiException;
 
 import tools.jackson.databind.ObjectMapper;
@@ -61,7 +65,8 @@ public class ChatServiceTest {
 		createTables();
 		llmClient = new ScriptedLlmClient();
 		ObjectMapper objectMapper = new ObjectMapper();
-		BookingService bookingService = new BookingService(jdbcTemplate, null, false);
+		CustomerBookingService bookingService = new CustomerBookingService(
+				jdbcTemplate, new SeatHoldService(jdbcTemplate));
 		MovieCatalogService movieCatalogService = new MovieCatalogService(jdbcTemplate) {
 			@Override
 			public List<Map<String, Object>> browse(String query, String status) {
@@ -77,9 +82,10 @@ public class ChatServiceTest {
 				return List.of(movie);
 			}
 		};
-		CinemaManagementService cinemaManagementService = new CinemaManagementService(jdbcTemplate);
-		chatService = new ChatService(llmClient, jdbcTemplate, objectMapper,
-				bookingService, movieCatalogService, cinemaManagementService, 10);
+		ChatConversationStore conversationStore = new ChatConversationStore(jdbcTemplate, objectMapper);
+		ChatToolService chatToolService = new ChatToolService(
+				jdbcTemplate, movieCatalogService, new ShowtimeService(jdbcTemplate), new SeatMapService(jdbcTemplate));
+		chatService = new ChatService(llmClient, bookingService, conversationStore, chatToolService, 10);
 	}
 
 	@Test

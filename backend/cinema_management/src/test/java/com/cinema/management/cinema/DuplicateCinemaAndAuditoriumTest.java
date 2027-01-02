@@ -17,7 +17,8 @@ import com.cinema.management.common.CinemaDtos.CinemaRequest;
 class DuplicateCinemaAndAuditoriumTest {
 
 	private JdbcTemplate jdbcTemplate;
-	private CinemaManagementService service;
+	private CinemaService cinemaService;
+	private com.cinema.management.cinema.auditorium.AuditoriumService auditoriumService;
 
 	@BeforeEach
 	void setUp() {
@@ -51,14 +52,15 @@ class DuplicateCinemaAndAuditoriumTest {
 				""");
 		jdbcTemplate.update("INSERT INTO seat_types (id, type_code, type_name) VALUES (1, 'REGULAR', 'Thường')");
 		jdbcTemplate.update("INSERT INTO seat_types (id, type_code, type_name) VALUES (2, 'VIP', 'VIP')");
-		service = new CinemaManagementService(jdbcTemplate);
+		cinemaService = new CinemaService(jdbcTemplate);
+		auditoriumService = new com.cinema.management.cinema.auditorium.AuditoriumService(jdbcTemplate);
 	}
 
 	@Test
 	void rejectsCinemaAtSameAddressIgnoringCaseAndSpaces() {
-		service.createCinema(new CinemaRequest("Rạp 1", "123 Đường NMQ", "0900000001", "ACTIVE"));
+		cinemaService.createCinema(new CinemaRequest("Rạp 1", "123 Đường NMQ", "0900000001", "ACTIVE"));
 
-		ApiException exception = assertThrows(ApiException.class, () -> service.createCinema(
+		ApiException exception = assertThrows(ApiException.class, () -> cinemaService.createCinema(
 				new CinemaRequest("Rạp 2", "  123 đường nmq  ", "0900000002", "ACTIVE")));
 
 		assertEquals(409, exception.getStatus().value());
@@ -68,45 +70,45 @@ class DuplicateCinemaAndAuditoriumTest {
 
 	@Test
 	void allowsDifferentCinemaAddressesAndUpdatingCinemaKeepingOwnAddress() {
-		Long firstId = ((Number) service.createCinema(new CinemaRequest(
+		Long firstId = ((Number) cinemaService.createCinema(new CinemaRequest(
 				"Rạp 1", "123 Đường A", "0900000001", "ACTIVE")).get("id")).longValue();
-		service.createCinema(new CinemaRequest("Rạp 2", "456 Đường B", "0900000002", "ACTIVE"));
+		cinemaService.createCinema(new CinemaRequest("Rạp 2", "456 Đường B", "0900000002", "ACTIVE"));
 
-		service.updateCinema(firstId, new CinemaRequest("Rạp 1 mới", "123 Đường A", "0900000001", "ACTIVE"));
+		cinemaService.updateCinema(firstId, new CinemaRequest("Rạp 1 mới", "123 Đường A", "0900000001", "ACTIVE"));
 
-		ApiException exception = assertThrows(ApiException.class, () -> service.updateCinema(
+		ApiException exception = assertThrows(ApiException.class, () -> cinemaService.updateCinema(
 				firstId, new CinemaRequest("Rạp 1 mới", "456 Đường B", "0900000001", "ACTIVE")));
 		assertEquals(409, exception.getStatus().value());
 	}
 
 	@Test
 	void rejectsDuplicateAuditoriumNameInSameCinema() {
-		long firstCinemaId = ((Number) service.createCinema(new CinemaRequest(
+		long firstCinemaId = ((Number) cinemaService.createCinema(new CinemaRequest(
 				"Rạp 1", "123 Đường A", null, "ACTIVE")).get("id")).longValue();
-		long secondCinemaId = ((Number) service.createCinema(new CinemaRequest(
+		long secondCinemaId = ((Number) cinemaService.createCinema(new CinemaRequest(
 				"Rạp 2", "456 Đường B", null, "ACTIVE")).get("id")).longValue();
-		service.createAuditorium(new AuditoriumRequest(firstCinemaId, "Phòng 1", 1, 2, null));
+		auditoriumService.createAuditorium(new AuditoriumRequest(firstCinemaId, "Phòng 1", 1, 2, null));
 
-		ApiException exception = assertThrows(ApiException.class, () -> service.createAuditorium(
+		ApiException exception = assertThrows(ApiException.class, () -> auditoriumService.createAuditorium(
 				new AuditoriumRequest(firstCinemaId, "  phòng 1 ", 1, 2, null)));
 
 		assertEquals(409, exception.getStatus().value());
 		assertTrue(exception.getMessage().contains("phòng chiếu"));
-		service.createAuditorium(new AuditoriumRequest(secondCinemaId, "Phòng 1", 1, 2, null));
+		auditoriumService.createAuditorium(new AuditoriumRequest(secondCinemaId, "Phòng 1", 1, 2, null));
 	}
 
 	@Test
 	void rejectsRenamingAuditoriumToExistingRoomCodeInSameCinema() {
-		long cinemaId = ((Number) service.createCinema(new CinemaRequest(
+		long cinemaId = ((Number) cinemaService.createCinema(new CinemaRequest(
 				"Rạp 1", "123 Đường A", null, "ACTIVE")).get("id")).longValue();
-		long firstRoomId = ((Number) service.createAuditorium(
+		long firstRoomId = ((Number) auditoriumService.createAuditorium(
 				new AuditoriumRequest(cinemaId, "Phòng 1", 1, 2, null)).get("id")).longValue();
-		long secondRoomId = ((Number) service.createAuditorium(
+		long secondRoomId = ((Number) auditoriumService.createAuditorium(
 				new AuditoriumRequest(cinemaId, "Phòng 2", 1, 2, null)).get("id")).longValue();
 
-		ApiException exception = assertThrows(ApiException.class, () -> service.updateAuditorium(
+		ApiException exception = assertThrows(ApiException.class, () -> auditoriumService.updateAuditorium(
 				secondRoomId, new AuditoriumUpdateRequest("phòng 1", "ACTIVE")));
 		assertEquals(409, exception.getStatus().value());
-		service.updateAuditorium(firstRoomId, new AuditoriumUpdateRequest("Phòng 1", "ACTIVE"));
+		auditoriumService.updateAuditorium(firstRoomId, new AuditoriumUpdateRequest("Phòng 1", "ACTIVE"));
 	}
 }

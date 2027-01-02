@@ -1,4 +1,4 @@
-package com.cinema.management.booking;
+package com.cinema.management.booking.payment;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -12,24 +12,25 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.cinema.management.booking.payment.provider.PaymentProviderService;
 import com.cinema.management.common.ApiException;
 
 @RestController
 public class PaymentCallbackController {
 
 	private final PaymentProviderService paymentProviderService;
-	private final BookingService bookingService;
+	private final BookingPaymentService bookingPaymentService;
 
 	public PaymentCallbackController(
-			PaymentProviderService paymentProviderService, BookingService bookingService) {
+			PaymentProviderService paymentProviderService, BookingPaymentService bookingPaymentService) {
 		this.paymentProviderService = paymentProviderService;
-		this.bookingService = bookingService;
+		this.bookingPaymentService = bookingPaymentService;
 	}
 
 	@PostMapping("/api/payments/momo/ipn")
 	public ResponseEntity<Map<String, Object>> momoIpn(@RequestBody Map<String, Object> payload) {
 		var notification = paymentProviderService.verifyMomoNotification(payload);
-		bookingService.confirmProviderPayment(notification);
+		bookingPaymentService.confirmProviderPayment(notification);
 		return ResponseEntity.ok(Map.of("resultCode", 0, "message", "Success"));
 	}
 
@@ -41,7 +42,7 @@ public class PaymentCallbackController {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Thông báo ZaloPay không hợp lệ");
 		}
 		var notification = paymentProviderService.verifyZaloPayNotification(json, signature);
-		bookingService.confirmProviderPayment(notification);
+		bookingPaymentService.confirmProviderPayment(notification);
 		return Map.of("return_code", 1, "return_message", "success");
 	}
 
@@ -62,7 +63,7 @@ public class PaymentCallbackController {
 
 	private Map<String, Object> handleSepayWebhook(String authorization, Map<String, Object> payload) {
 		var notification = paymentProviderService.verifySepayWebhook(authorization, payload);
-		notification.ifPresent(bookingService::confirmProviderPayment);
+		notification.ifPresent(bookingPaymentService::confirmProviderPayment);
 		return Map.of("success", true);
 	}
 }

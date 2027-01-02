@@ -16,6 +16,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.cinema.management.cinema.auditorium.AuditoriumService;
+import com.cinema.management.cinema.showtime.SeatMapService;
+import com.cinema.management.cinema.showtime.ShowtimeService;
 import com.cinema.management.common.CinemaDtos.AuditoriumRequest;
 import com.cinema.management.common.CinemaDtos.AuditoriumUpdateRequest;
 import com.cinema.management.common.CinemaDtos.CinemaRequest;
@@ -27,10 +30,20 @@ import jakarta.validation.Valid;
 @RestController
 public class CinemaController {
 
-	private final CinemaManagementService cinemaService;
+	private final CinemaService cinemaService;
+	private final AuditoriumService auditoriumService;
+	private final ShowtimeService showtimeService;
+	private final SeatMapService seatMapService;
 
-	public CinemaController(CinemaManagementService cinemaService) {
+	public CinemaController(
+			CinemaService cinemaService,
+			AuditoriumService auditoriumService,
+			ShowtimeService showtimeService,
+			SeatMapService seatMapService) {
 		this.cinemaService = cinemaService;
+		this.auditoriumService = auditoriumService;
+		this.showtimeService = showtimeService;
+		this.seatMapService = seatMapService;
 	}
 
 	@GetMapping("/api/customer/showtimes")
@@ -38,7 +51,7 @@ public class CinemaController {
 			@RequestParam(required = false) Long movieId,
 			@RequestParam(required = false) Long cinemaId,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-		return cinemaService.showtimes(movieId, cinemaId, date, false);
+		return showtimeService.showtimes(movieId, cinemaId, date, false);
 	}
 
 	@GetMapping("/api/customer/cinemas")
@@ -48,7 +61,7 @@ public class CinemaController {
 
 	@GetMapping("/api/customer/showtimes/{showtimeId}/seats")
 	public Map<String, Object> seats(@PathVariable long showtimeId) {
-		return cinemaService.seats(showtimeId);
+		return seatMapService.seats(showtimeId);
 	}
 
 	@GetMapping("/api/admin/cinemas")
@@ -70,31 +83,31 @@ public class CinemaController {
 
 	@GetMapping("/api/admin/auditoriums")
 	public List<Map<String, Object>> auditoriums(@RequestParam(required = false) Long cinemaId) {
-		return cinemaService.auditoriums(cinemaId);
+		return auditoriumService.auditoriums(cinemaId);
 	}
 
 	@PostMapping("/api/admin/auditoriums")
 	public ResponseEntity<Map<String, Object>> createAuditorium(@Valid @RequestBody AuditoriumRequest request) {
-		return ResponseEntity.status(HttpStatus.CREATED).body(cinemaService.createAuditorium(request));
+		return ResponseEntity.status(HttpStatus.CREATED).body(auditoriumService.createAuditorium(request));
 	}
 
 	@GetMapping("/api/admin/auditoriums/{auditoriumId}/seats")
 	public List<Map<String, Object>> auditoriumSeats(@PathVariable long auditoriumId) {
-		return cinemaService.auditoriumSeats(auditoriumId);
+		return auditoriumService.auditoriumSeats(auditoriumId);
 	}
 
 	@PutMapping("/api/admin/auditoriums/{auditoriumId}")
 	public Map<String, Object> updateAuditorium(
 			@PathVariable long auditoriumId,
 			@Valid @RequestBody AuditoriumUpdateRequest request) {
-		return cinemaService.updateAuditorium(auditoriumId, request);
+		return auditoriumService.updateAuditorium(auditoriumId, request);
 	}
 
 	@PutMapping("/api/admin/seats/{seatId}/type")
 	public Map<String, Object> updateSeatType(
 			@PathVariable long seatId,
 			@Valid @RequestBody SeatTypeRequest request) {
-		return cinemaService.updateSeatType(seatId, request);
+		return auditoriumService.updateSeatType(seatId, request);
 	}
 
 	@GetMapping("/api/admin/showtimes")
@@ -102,17 +115,17 @@ public class CinemaController {
 			@RequestParam(required = false) Long movieId,
 			@RequestParam(required = false) Long cinemaId,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-		return cinemaService.showtimes(movieId, cinemaId, date, true);
+		return showtimeService.showtimes(movieId, cinemaId, date, true);
 	}
 
 	@PostMapping("/api/admin/showtimes")
 	public ResponseEntity<Map<String, Object>> createShowtime(@Valid @RequestBody ShowtimeRequest request) {
-		return ResponseEntity.status(HttpStatus.CREATED).body(cinemaService.createShowtime(request));
+		return ResponseEntity.status(HttpStatus.CREATED).body(showtimeService.createShowtime(request));
 	}
 
 	@DeleteMapping("/api/admin/showtimes/{showtimeId}")
 	public ResponseEntity<Void> cancelShowtime(@PathVariable long showtimeId) {
-		cinemaService.cancelShowtime(showtimeId);
+		showtimeService.cancelShowtime(showtimeId);
 		return ResponseEntity.noContent().build();
 	}
 }

@@ -19,6 +19,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.cinema.management.admin.account.AccountService;
+import com.cinema.management.admin.report.RevenueReportService;
+import com.cinema.management.admin.staff.StaffManagementService;
 import com.cinema.management.common.CinemaDtos.AccountStatusRequest;
 import com.cinema.management.common.CinemaDtos.StaffRequest;
 import com.cinema.management.common.CinemaDtos.StaffUpdateRequest;
@@ -30,10 +33,17 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/admin")
 public class AdminController {
 
-	private final AdminManagementService adminService;
+	private final AccountService accountService;
+	private final StaffManagementService staffManagementService;
+	private final RevenueReportService revenueReportService;
 
-	public AdminController(AdminManagementService adminService) {
-		this.adminService = adminService;
+	public AdminController(
+			AccountService accountService,
+			StaffManagementService staffManagementService,
+			RevenueReportService revenueReportService) {
+		this.accountService = accountService;
+		this.staffManagementService = staffManagementService;
+		this.revenueReportService = revenueReportService;
 	}
 
 	@GetMapping("/users")
@@ -41,31 +51,31 @@ public class AdminController {
 			@RequestParam(required = false) String query,
 			@RequestParam(required = false) String role,
 			@RequestParam(required = false) String status) {
-		return adminService.users(query, role, status);
+		return accountService.users(query, role, status);
 	}
 
 	@GetMapping("/customers")
 	public List<Map<String, Object>> customers(
 			@RequestParam(required = false) String query,
 			@RequestParam(required = false) String status) {
-		return adminService.customers(query, status);
+		return accountService.customers(query, status);
 	}
 
 	@GetMapping("/staff")
 	public List<Map<String, Object>> staff(
 			@RequestParam(required = false) String query,
 			@RequestParam(required = false) String status) {
-		return adminService.staff(query, status);
+		return accountService.staff(query, status);
 	}
 
 	@PostMapping("/staff")
 	public ResponseEntity<Map<String, Object>> createStaff(@Valid @RequestBody StaffRequest request) {
-		return ResponseEntity.status(HttpStatus.CREATED).body(adminService.createStaff(request));
+		return ResponseEntity.status(HttpStatus.CREATED).body(staffManagementService.createStaff(request));
 	}
 
 	@DeleteMapping("/staff/{userId}")
 	public ResponseEntity<Void> deleteStaff(@PathVariable long userId) {
-		adminService.deleteStaff(userId);
+		staffManagementService.deleteStaff(userId);
 		return ResponseEntity.noContent().build();
 	}
 
@@ -73,7 +83,7 @@ public class AdminController {
 	public Map<String, Object> updateStaff(
 			@PathVariable long userId,
 			@Valid @RequestBody StaffUpdateRequest request) {
-		return adminService.updateStaff(userId, request);
+		return staffManagementService.updateStaff(userId, request);
 	}
 
 	@PatchMapping("/users/{userId}/status")
@@ -81,13 +91,13 @@ public class AdminController {
 			@AuthenticationPrincipal AppUser actor,
 			@PathVariable long userId,
 			@Valid @RequestBody AccountStatusRequest request) {
-		return adminService.updateAccountStatus(actor.getId(), userId, request);
+		return accountService.updateAccountStatus(actor.getId(), userId, request);
 	}
 
 	@GetMapping("/reports/revenue")
 	public Map<String, Object> revenueReport(
 			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
 			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-		return adminService.revenueReport(from, to);
+		return revenueReportService.revenueReport(from, to);
 	}
 }

@@ -22,7 +22,7 @@ import com.cinema.management.common.CinemaDtos.ShowtimeRequest;
 class ShowtimeReleaseDateTest {
 
 	private JdbcTemplate jdbcTemplate;
-	private CinemaManagementService service;
+	private com.cinema.management.cinema.showtime.ShowtimeService service;
 
 	@BeforeEach
 	void setUp() {
@@ -61,7 +61,7 @@ class ShowtimeReleaseDateTest {
 				INSERT INTO movies (id, duration_minutes, release_date, showing_start_date, showing_end_date)
 				VALUES (?, 90, ?, ?, ?)
 				""", 1L, today.plusDays(2), today.plusDays(2), today.plusDays(10));
-		service = new CinemaManagementService(jdbcTemplate);
+		service = new com.cinema.management.cinema.showtime.ShowtimeService(jdbcTemplate);
 	}
 
 	@Test

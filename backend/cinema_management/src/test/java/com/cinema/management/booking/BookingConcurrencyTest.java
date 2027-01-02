@@ -44,7 +44,7 @@ public class BookingConcurrencyTest {
 	private static final long SECOND_CUSTOMER_ID = 92302;
 
 	@Autowired
-	private BookingService bookingService;
+	private com.cinema.management.booking.customer.CustomerBookingService bookingService;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;

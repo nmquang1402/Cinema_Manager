@@ -8,6 +8,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
 
+import com.cinema.management.booking.payment.BookingPaymentService;
+import com.cinema.management.booking.payment.PaymentCallbackController;
+import com.cinema.management.booking.payment.provider.PaymentProviderService;
+
 import tools.jackson.databind.ObjectMapper;
 
 class PaymentCallbackControllerTest {
@@ -27,7 +31,7 @@ class PaymentCallbackControllerTest {
 				return new PaymentProviderService.ProviderNotification("MOMO", "LM-1", 100000, "123", true);
 			}
 		};
-		BookingService booking = new BookingService(null, provider, true) {
+		BookingPaymentService booking = new BookingPaymentService(null, provider, null, null, null, true) {
 			@Override
 			public Map<String, Object> confirmProviderPayment(PaymentProviderService.ProviderNotification notification) {
 				return Map.of();
@@ -59,7 +63,7 @@ class PaymentCallbackControllerTest {
 			}
 		};
 		java.util.List<PaymentProviderService.ProviderNotification> confirmed = new java.util.ArrayList<>();
-		BookingService booking = new BookingService(null, provider, true) {
+		BookingPaymentService booking = new BookingPaymentService(null, provider, null, null, null, true) {
 			@Override
 			public Map<String, Object> confirmProviderPayment(PaymentProviderService.ProviderNotification notification) {
 				confirmed.add(notification);
@@ -94,7 +98,7 @@ class PaymentCallbackControllerTest {
 			}
 		};
 		java.util.List<PaymentProviderService.ProviderNotification> confirmed = new java.util.ArrayList<>();
-		BookingService booking = new BookingService(null, provider, true) {
+		BookingPaymentService booking = new BookingPaymentService(null, provider, null, null, null, true) {
 			@Override
 			public Map<String, Object> confirmProviderPayment(PaymentProviderService.ProviderNotification notification) {
 				confirmed.add(notification);

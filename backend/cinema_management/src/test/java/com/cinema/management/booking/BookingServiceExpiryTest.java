@@ -25,7 +25,7 @@ public class BookingServiceExpiryTest {
 	private static final long ACTIVE_PAYMENT_ID = 82012;
 
 	@Autowired
-	private BookingService bookingService;
+	private com.cinema.management.booking.expiry.BookingExpiryService bookingExpiryService;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -81,7 +81,7 @@ public class BookingServiceExpiryTest {
 
 	@Test
 	void expiresAllSeatsForExpiredBookingWithoutReleasingAnotherBooking() {
-		bookingService.expireHolds();
+		bookingExpiryService.expireHolds();
 
 		assertEquals("EXPIRED", bookingStatus(EXPIRED_BOOKING_ID));
 		assertEquals("CANCELLED", paymentStatus(EXPIRED_PAYMENT_ID));

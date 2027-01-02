@@ -31,7 +31,10 @@ public class StaffTicketCheckInTest {
 	private static final long COMPLETED_SHIFT_ID = 91007;
 
 	@Autowired
-	private BookingService bookingService;
+	private com.cinema.management.booking.ticket.TicketService bookingService;
+
+	@Autowired
+	private com.cinema.management.booking.shift.ShiftService shiftService;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -185,7 +188,7 @@ public class StaffTicketCheckInTest {
 
 	@Test
 	void returnsOpenShiftForStaffWithActiveShift() {
-		Map<String, Object> shift = bookingService.currentShift(STAFF_USER_ID);
+		Map<String, Object> shift = shiftService.currentShift(STAFF_USER_ID);
 
 		assertEquals(SHIFT_ID, ((Number) shift.get("id")).longValue());
 		assertEquals("IN_PROGRESS", shift.get("status"));
@@ -193,7 +196,7 @@ public class StaffTicketCheckInTest {
 
 	@Test
 	void returnsNullWhenStaffHasNoActiveShift() {
-		assertNull(bookingService.currentShift(OTHER_STAFF_USER_ID));
+		assertNull(shiftService.currentShift(OTHER_STAFF_USER_ID));
 	}
 
 	public static Timestamp utcTimestamp() {

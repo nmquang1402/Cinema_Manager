@@ -14,7 +14,7 @@ import com.cinema.management.common.ApiException;
 class AdminStaffDeletionTest {
 
 	private JdbcTemplate jdbcTemplate;
-	private AdminManagementService service;
+	private com.cinema.management.admin.staff.StaffManagementService service;
 
 	@BeforeEach
 	void setUp() {
@@ -50,7 +50,7 @@ class AdminStaffDeletionTest {
 				""");
 		jdbcTemplate.update("INSERT INTO user_roles (user_id, role_id) VALUES (10, 1)");
 		jdbcTemplate.update("INSERT INTO staff_profiles (user_id, staff_code, cinema_id) VALUES (10, 'STF-10', NULL)");
-		service = new AdminManagementService(jdbcTemplate, new BCryptPasswordEncoder());
+		service = new com.cinema.management.admin.staff.StaffManagementService(jdbcTemplate, new BCryptPasswordEncoder());
 	}
 
 	@Test

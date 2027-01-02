@@ -31,10 +31,10 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.cinema.management.admin.AdminManagementService;
+import com.cinema.management.admin.account.AccountService;
 import com.cinema.management.auth.RegistrationService;
 import com.cinema.management.auth.SessionExpiryFilter;
-import com.cinema.management.cinema.CinemaManagementService;
+import com.cinema.management.cinema.showtime.ShowtimeService;
 import com.cinema.management.catalog.MovieCatalogService;
 
 import ch.qos.logback.classic.Logger;
@@ -54,10 +54,10 @@ class CinemaManagementApplicationTests {
 	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
-	private CinemaManagementService cinemaManagementService;
+	private ShowtimeService showtimeService;
 
 	@Autowired
-	private AdminManagementService adminManagementService;
+	private AccountService accountService;
 
 	@Autowired
 	private MovieCatalogService movieCatalogService;
@@ -168,7 +168,7 @@ class CinemaManagementApplicationTests {
 				""", 904, showtimeId, bookingId,
 				java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().plusMinutes(10)));
 
-		cinemaManagementService.cancelShowtime(showtimeId);
+		showtimeService.cancelShowtime(showtimeId);
 
 		assertEquals("CANCELLED", jdbcTemplate.queryForObject(
 				"SELECT status FROM showtimes WHERE id = ?", String.class, showtimeId));
@@ -362,7 +362,7 @@ class CinemaManagementApplicationTests {
 				"INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", userId, staffRoleId);
 
 		for (String role : List.of("CUSTOMER", "STAFF")) {
-			Map<String, Object> account = adminManagementService.users(null, role, null).stream()
+			Map<String, Object> account = accountService.users(null, role, null).stream()
 					.filter(result -> "multi-role@example.com".equals(
 							result.entrySet().stream()
 									.filter(entry -> entry.getKey().equalsIgnoreCase("email"))

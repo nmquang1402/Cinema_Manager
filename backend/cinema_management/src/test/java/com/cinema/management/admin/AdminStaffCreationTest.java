@@ -20,7 +20,7 @@ class AdminStaffCreationTest {
 
 	private JdbcTemplate jdbcTemplate;
 	private BCryptPasswordEncoder passwordEncoder;
-	private AdminManagementService service;
+	private com.cinema.management.admin.staff.StaffManagementService service;
 
 	@BeforeEach
 	void setUp() {
@@ -46,7 +46,7 @@ class AdminStaffCreationTest {
 		jdbcTemplate.update("INSERT INTO roles (id, role_code) VALUES (1, 'STAFF')");
 		jdbcTemplate.update("INSERT INTO cinemas (id, name, status) VALUES (1, 'Rạp 1', 'ACTIVE')");
 		passwordEncoder = new BCryptPasswordEncoder();
-		service = new AdminManagementService(jdbcTemplate, passwordEncoder);
+		service = new com.cinema.management.admin.staff.StaffManagementService(jdbcTemplate, passwordEncoder);
 	}
 
 	@Test

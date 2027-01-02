@@ -18,7 +18,7 @@ import com.cinema.management.common.CinemaDtos.MovieRequest;
 class MovieDuplicateTest {
 
 	private JdbcTemplate jdbcTemplate;
-	private MovieCatalogService service;
+	private com.cinema.management.catalog.manage.MovieManagementService service;
 
 	@BeforeEach
 	void setUp() {
@@ -39,7 +39,7 @@ class MovieDuplicateTest {
 		jdbcTemplate.execute("CREATE TABLE movie_genres (movie_id BIGINT, genre_id BIGINT)");
 		jdbcTemplate.execute("CREATE TABLE movie_people (id BIGINT AUTO_INCREMENT PRIMARY KEY, full_name VARCHAR(150) UNIQUE)");
 		jdbcTemplate.execute("CREATE TABLE movie_credits (movie_id BIGINT, person_id BIGINT, credit_type VARCHAR(32))");
-		service = new MovieCatalogService(jdbcTemplate);
+		service = new com.cinema.management.catalog.manage.MovieManagementService(jdbcTemplate, new MovieCatalogService(jdbcTemplate));
 	}
 
 	@Test

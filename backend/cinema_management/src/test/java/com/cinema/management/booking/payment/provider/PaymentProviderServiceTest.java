@@ -1,4 +1,4 @@
-package com.cinema.management.booking;
+package com.cinema.management.booking.payment.provider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
